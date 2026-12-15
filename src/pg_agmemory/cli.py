@@ -12,10 +12,23 @@ import psycopg
 import uvicorn
 
 from pg_agmemory.database import migrate, reindex_lexical
+from pg_agmemory.lexical import JAPANESE_PROFILE, PROJECTED_PROFILES
+from pg_agmemory.transactions import CommitOutcomeUnknown, transaction
 from pg_agmemory.worker import run
 
 
 def main() -> None:
+    try:
+        _main()
+    except CommitOutcomeUnknown:
+        print(
+            json.dumps({"error": {"code": "commit_outcome_unknown", "outcome_unknown": True}}),
+            flush=True,
+        )
+        raise SystemExit(1) from None
+
+
+def _main() -> None:
     if sys.argv[1:2] == ["infer"]:
         try:
             from pg_agmemory.inference import main as inference_main
@@ -91,6 +104,26 @@ def main() -> None:
 
         age_projection_main(sys.argv[2:])
         return
+    if sys.argv[1:2] == ["operations-status"]:
+        from pg_agmemory.operations_status import main as operations_status_main
+
+        operations_status_main(sys.argv[2:])
+        return
+    if sys.argv[1:2] == ["replication-status"]:
+        from pg_agmemory.replication_status import main as replication_status_main
+
+        replication_status_main(sys.argv[2:])
+        return
+    if sys.argv[1:2] == ["embedding-migration"]:
+        from pg_agmemory.embedding_migration import main as embedding_migration_main
+
+        embedding_migration_main(sys.argv[2:])
+        return
+    if sys.argv[1:2] == ["monitoring-export"]:
+        from pg_agmemory.monitoring import main as monitoring_main
+
+        monitoring_main(sys.argv[2:])
+        return
     parser = argparse.ArgumentParser(prog="pg-agmemory")
     parser.add_argument(
         "command",
@@ -115,6 +148,10 @@ def main() -> None:
             "graph-generation",
             "graph-artifact",
             "age-projection",
+            "operations-status",
+            "replication-status",
+            "embedding-migration",
+            "monitoring-export",
             "infer",
         ],
     )
@@ -129,11 +166,17 @@ def main() -> None:
         "--print-profile-digest", action="store_true",
         help="Worker: validate local profile and print policy digest without making model calls",
     )
+    parser.add_argument(
+        "--profile", choices=PROJECTED_PROFILES,
+        help="Reindex-lexical: replace only this profile (default: Japanese)",
+    )
     args = parser.parse_args()
     if args.once and args.command != "worker":
         parser.error("--once is only supported by worker")
     if (args.provider_config or args.print_profile_digest) and args.command != "worker":
         parser.error("provider configuration is only supported by worker")
+    if args.profile is not None and args.command != "reindex-lexical":
+        parser.error("--profile is only supported by reindex-lexical")
     if args.command == "reindex-lexical" and args.subject is not None:
         parser.error("reindex-lexical rebuilds all tenants; --subject is not supported")
     if args.command == "scope-access":
@@ -164,6 +207,16 @@ def main() -> None:
         parser.error("graph-artifact must precede its arguments; use graph-artifact --help")
     elif args.command == "age-projection":
         parser.error("age-projection must precede its arguments; use age-projection --help")
+    elif args.command == "operations-status":
+        parser.error("operations-status must precede its arguments; use operations-status --help")
+    elif args.command == "replication-status":
+        parser.error("replication-status must precede its arguments; use replication-status --help")
+    elif args.command == "embedding-migration":
+        parser.error(
+            "embedding-migration must precede its arguments; use embedding-migration --help"
+        )
+    elif args.command == "monitoring-export":
+        parser.error("monitoring-export must precede its arguments; use monitoring-export --help")
     elif args.command == "infer":
         parser.error("infer must precede its arguments; use infer --help")
     elif args.command == "recall-hook":
@@ -189,7 +242,9 @@ def main() -> None:
     elif args.command == "migrate":
         migrate(os.environ["PGAG_ADMIN_DATABASE_URL"])
     elif args.command == "reindex-lexical":
-        print(json.dumps(reindex_lexical(os.environ["PGAG_ADMIN_DATABASE_URL"])))
+        print(json.dumps(reindex_lexical(
+            os.environ["PGAG_ADMIN_DATABASE_URL"], profile=args.profile or JAPANESE_PROFILE,
+        )))
     elif args.command == "worker":
         profile = None
         if args.provider_config is not None:
@@ -220,7 +275,10 @@ def main() -> None:
         if not args.subject or not 1 <= len(args.subject) <= 256:
             parser.error("provision requires --subject with 1 to 256 characters")
         tenant, principal, scope = uuid4(), uuid4(), uuid4()
-        with psycopg.connect(os.environ["PGAG_ADMIN_DATABASE_URL"]) as conn:
+        with (
+            psycopg.connect(os.environ["PGAG_ADMIN_DATABASE_URL"], autocommit=True) as conn,
+            transaction(conn),
+        ):
             conn.execute(
                 "INSERT INTO memory.tenant(id, dedup_secret) VALUES (%s, %s)",
                 (tenant, secrets.token_bytes(32)),

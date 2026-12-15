@@ -2,6 +2,825 @@
 
 [日本語](STATUS-jp.md) | [Project README](../README.md) | [Implementation plan](PG_AGMEMORY_IMPLEMENTATION_PLAN.md)
 
+## Opt-in English stemming
+
+**0.4.0.dev1 / API v1 / schema 23** adds `en-snowball-v1`: stored projections
+and queries both use PostgreSQL English Snowball/stop words, then AND the
+remaining lexemes. This addresses literal wordform mismatches without asking
+an LLM to enumerate every inflection. It is not synonym/vector search;
+names and identifiers can be normalized too, and a nonempty stop-word-only
+query never becomes browse. Default simple and opt-in Japanese behavior remain
+unchanged, with current authorization, temporal selection, purge and fresh
+reference checks applied to English as well.
+
+Capabilities, Native/OpenAPI, SDK, MCP, hook and bounded planning describe the
+selected profile. The v6 evaluation can explicitly choose
+`--english-search-profile en-snowball-v1`; Japanese cases and the 160-call,
+four-search/one-validation ceilings remain unchanged. The separate frozen
+**`e6482bf`** GPT-6 Astra/high run completes **20/20 exact answers** with
+**136/160 calls** and full required-source coverage across all sixteen
+answerable cases. Case 06's missing chain is recovered; case 19 is newly
+measured after the prior timeout, not a corrected observed answer.
+No answer regressions occur. Controls remain 4/20 and 8/20.
+All 136 forget proposals stay pending/readable, with no Native Forget or purge.
+Reader-path p50/p95 is **33.22/57.54 s** across twenty paths; Native-search
+p95 is **73.47 ms**, higher than the prior run's 51.65 ms.
+On the same nineteen reader paths, p95 also rises **59.02 → 61.17 s**.
+This reused synthetic cohort does not qualify generalization or production
+performance. The v6 failure below remains published, with its unknown usage.
+See [findings](EVALUATION.md#english-profile-result-complete-known-cohort-success-not-product-qualification)
+and [aggregate](../examples/copilot-memory-english-profile-v1-result.json).
+
+Migration backfills English rows and new writes maintain both projections.
+The first four-repetition [paired component measurement](EVALUATION.md#first-paired-result-storage-increases-latency-changes-are-mixed)
+at harness **`a31e7c9`** records **720 writes / 1,920 reads** without model
+calls. Lexical relation/index storage increases **106,496 bytes (+25%)**
+on the modest fixture; migration takes **16.524–22.561 ms**.
+Observe p50 rises **0.245–3.039 ms** within each paired repetition, while
+other latency changes are mixed, including a **205.619 ms** revision p95.
+Historical same-case reader decomposition attributes **99.58%** of the
+English run's reader time to planning/answering call boundaries, including
+orchestration, not just inference. Neither result qualifies production
+performance; production overhead remains unmeasured.
+Use the [schema-23 upgrade and recovery boundaries](operations/README.md#schema-23-english-projections)
+and [profile/reindex instructions](operations/README.md#lexical-profile-and-reindex-operations).
+Older graph/recovery evidence is not automatically current after the upgrade.
+
+At frozen **`aec536b`**, exact-source
+[run 36244315823](https://github.com/rioriost/pg_agmemory/actions/runs/36244315823)
+passes all eight jobs. Both native cores report **5,722 passed / 137 skipped**,
+with 18 isolated COMMIT, 13 request and nine bridge checks per architecture.
+Installed profiles, recovery/PITR/HA and 222 dedicated AGE integration cases
+per architecture pass. HA observation accounting now requires exactly two
+lexical projection rows, rejecting missing or extra rows without relaxing
+uncertain-COMMIT evidence or permitting effect reexecution.
+
+## Explicit sequential search schedule
+
+`bounded-lexical-v6` lets each search result inform the next plan: up to four
+one-query rounds with validated bounded count feedback and early stop.
+It preserves four Native searches plus one final validation, round-robin
+selection and the eight-item / 8,000-byte context cap. The planning-call
+ceiling grows from two to four, so the twenty-case model budget is explicitly
+**160 rather than 120**; this is not a same-compute comparison.
+Existing policies, reader/scorer, retention and Native semantics are unchanged.
+See [the known-cohort comparison contract](EVALUATION.md#sequential-planning-comparison).
+
+The frozen **`375cddb`** run is **failed**, with 136 successful calls and one
+150-second retention timeout, leaving case 19's Native arm unmeasured.
+Overall exact correctness is **18/20**, versus v5's 17/20; the failed case
+stays in the denominator. Cases 03/05/17 improve, but the previously correct
+chain in 06 loses both sources and abstains. Chains score **3/4**; the
+completed non-abstained answers contain no fixed-scorer errors.
+Required-source coverage is **93.33% over 15 measurable answerable cases**,
+with one further case unknown, not directly the same denominator as v5.
+
+Actual calls rise **120 → 137**, under the explicit 160 ceiling.
+The 19 completed workflows use 58 plans, 43 searches and 19 fresh validations;
+reader-path p95 rises **38.63 → 59.02 s**, but covers only 19 paths and excludes
+the retention timeout. All 129 known forget proposals remain pending/readable;
+the twentieth proposal and its usage are unknown. No retries or purges occur.
+Defaults stay unchanged; this mixed, incomplete comparison does not qualify
+product usefulness. See [findings](EVALUATION.md#v6-result-late-chains-recovered-but-a-regression-and-a-timeout-remain)
+and [aggregate](../examples/copilot-memory-sequential-v6-result.json).
+
+Exact-source [run 36232502119](https://github.com/rioriost/pg_agmemory/actions/runs/36232502119)
+passes all eight jobs, with **5,622 passed / 134 skipped** in each native core,
+plus installed profiles, isolated COMMIT/request, bridge and HA/PITR/AGE.
+Passing implementation checks does not erase the failed model evaluation.
+
+## Opt-in discovery planner
+
+`bounded-lexical-v5` isolates a planner change: `discovery-v2` emphasizes
+relation/action/intent selectivity and limited morphological search hypotheses.
+It keeps v4's round-robin selection, fresh-reference guards and resource
+ceilings. Native SQL/ranking, datasets, gold/scoring, reader/retention prompts
+and model selection remain unchanged; v3/v4 keep the original literal-v1 prompt.
+The measurement is a known-cohort comparison, not unseen qualification.
+See [the frozen comparison contract](EVALUATION.md#discovery-only-planner-comparison).
+
+At **`9dfd867`**, one 120-call GPT-6 Astra/high run improves exact correctness
+**16/20 → 17/20**, with chains **1/4 → 2/4** and delivered required-source
+coverage **81.25% → 84.375%**. This is mixed evidence, not a clean improvement:
+case 06 recovers both hops, but case 05 loses its previously delivered source
+and abstains; case 03 finds only its first hop in the last round and now
+asserts the wrong endpoint instead of abstaining. Full-evidence coverage
+remains 13/16 cases, and case 17 still retrieves nothing.
+The old scalar-format miss is not fixed. All 136 forget proposals remain
+pending/readable, with zero Native Forget calls/purges. There are 58 searches,
+18 fresh validations and two empty contexts; reader-path p95 is **38.63 s**.
+V5 remains opt-in and defaults do not change.
+See [the adverse findings as well as the gain](EVALUATION.md#v5-result-one-recovered-chain-mixed-retrieval-and-answer-behavior)
+and [aggregate](../examples/copilot-memory-discovery-v5-result.json).
+
+Exact-source [run 36220685730](https://github.com/rioriost/pg_agmemory/actions/runs/36220685730)
+passes all eight jobs, with **5,446 passed / 134 skipped** in each native core,
+plus installed-profile, isolated COMMIT/request, bridge, HA/PITR and AGE checks.
+This is implementation validation, not a reason to disregard the new wrong
+answer or retrieval regression.
+
+## Versioned bounded evidence reselection
+
+The opt-in `bounded-lexical-v4` replaces first-admitted selection with a
+bounded round-robin merge of per-query results. Follow-up lists are visited
+before initial lists; query order and Native rank remain deterministic.
+No model ranker or larger search budget is added. The output remains eight items /
+8,000 Native context bytes, with unchanged epoch/content checks and fresh
+final references. V3/default helper behavior remains first-admitted; exact
+historical source hashes remain tied to the recorded commits.
+The comparison reuses the known distractor cohort with unchanged prompts,
+gold/scoring, model and review policy, and the same 120-call ceiling.
+See [the versioned comparison](EVALUATION.md#versioned-evidence-admission-correction).
+
+At frozen **`357a57b`**, the 120-call GPT-6 Astra/high repeat improves exact
+correctness **13/20 → 16/20** and answerable correctness **9/16 → 12/16**.
+Delivered required-source coverage rises **59.375% → 81.25%**, matching
+raw-search coverage; all four formerly dropped sources reach the answerer.
+Three cases still fail to retrieve required evidence and abstain.
+One receives/cites its source but returns `640 tiles per file` instead of
+the required scalar `640 tiles`; it remains an exact-match miss, not a
+post-hoc correct answer. Controls stay 4/20 and 8/20; chains improve 0/4 → 1/4.
+Retention proposals match 504 keep / 136 forget labels, but all 136 deletions
+remain pending, with zero Native Forget calls/purges. There are 65 searches
+and 20 fresh validations; reader-path p95 is **39.01 s**, versus 35.92 s.
+This known-cohort repeat repairs observed admission loss, not remaining
+discovery gaps, generalization or production acceptance.
+See [measured findings](EVALUATION.md#known-cohort-v4-result-admission-loss-fixed-discovery-gaps-remain)
+and the [aggregate](../examples/copilot-memory-admission-v4-result.json).
+
+The exact measured source passes all eight jobs in
+[run 36213207824](https://github.com/rioriost/pg_agmemory/actions/runs/36213207824):
+each native core reports **5,365 passed / 134 skipped**; packaged installation,
+isolated COMMIT/request checks, offline bridge, HA/PITR and patched AGE also pass.
+An earlier non-reproduced local empty-context failure is disclosed in the
+evaluation report; no temporal semantics or fallback was relaxed.
+
+## Fixed-policy longer-history evaluation
+
+The explicit `distractor-synthetic-v1` cohort adds 20 separately authored
+bilingual histories of 32 events each, including durable near-topic
+distractors that should survive retention. An extended case type is confined
+to the new dataset; the original case contract, datasets, prompts, scoring,
+bounded/review policies and 120-call ceiling remain unchanged. Histories and
+gold labels are reviewed and committed before model use.
+This is a first-use synthetic stress measurement, not another
+known-cohort success claim or real-world qualification.
+See [the evaluation contract](EVALUATION.md#fixed-policy-evaluation-with-longer-distractor-histories).
+
+The first run at **`f12a3f4`** completes 120 model calls: Native scores
+**13/20**, versus recent context **8/20** and no memory **4/20**.
+Native answers **9/16** answerable questions correctly; the other seven
+abstain, including all four evidence chains. No non-abstained answer is wrong.
+Delivered required-evidence coverage is **59.375%**, versus **81.25%** in the
+union of actual Native search responses and **56.25%** in citations.
+In four cases, useful follow-up results are discarded because the first-admitted
+eight-item context is full; three other cases never retrieve required evidence.
+The previous known-cohort 20/20 does not establish robust distractor handling.
+
+All **504 keep / 136 forget proposals** match gold. Review still defers all
+136 deletions, verifies their rows remain readable and performs zero Native
+Forget calls/purges. This does not repair the earlier cohort's mistaken proposal
+or complete forgetting. The run uses 63 searches plus 20 fresh validations;
+planning/read/answer p95 is **35.92 s**, not a production SLA.
+The first-use measurement is preserved without post-inference tuning;
+later versioned comparisons are reported separately above.
+See [findings](EVALUATION.md#first-longer-history-result-useful-follow-up-evidence-is-discarded)
+and [reviewed aggregate](../examples/copilot-memory-distractor-result.json).
+
+The exact measured source passes **all eight native jobs** in
+[run36210096157](https://github.com/rioriost/pg_agmemory/actions/runs/36210096157).
+Each core reports **5,209 passed / 134 skipped**, with separate 18 COMMIT /
+13 request cases and six offline bridge checks. Packaged installation, HA,
+PITR and patched AGE pass on both architectures; each AGE run passes 218 cases.
+This verifies the evaluation increment, not adequate product retrieval quality.
+
+## Bounded evidence workflow and non-destructive retention review
+
+`bounded-lexical-v3` is an explicit caller-side policy: two model planning
+rounds, at most four scoped literal searches and one fresh required-reference
+validation. The caller pins time, scope, filters and profile. Pending IDs are
+excluded before follow-up planning; changed epochs, conflicting items or failed
+final validation discard the workflow rather than using cached answers.
+Merged context remains bounded to eight items / 8,000 Native context bytes.
+No Native SQL/ranking, authorization, migration or default search behavior changes.
+
+The separate `review-v1` policy never authorizes a purge from a model proposal.
+It leaves rows present and independently reviewable, withholding proposed IDs
+only from this workflow's context. Proposal mistakes are still scored; zero
+physical purges is not successful forgetting or a global deletion guard.
+Selecting v3 defaults to review, while existing no-flag evaluation behavior
+remains v2/model-purge. The known-cohort comparison allows at most 120 model
+calls instead of 100 and makes that extra search/planning budget explicit.
+Original cases, query-v2, answer prompts and scoring formulas remain unchanged.
+See [workflow semantics](operations/README.md#bounded-follow-up-and-retention-review)
+and [versioned comparison](EVALUATION.md#bounded-evidence-and-review-only-retention-comparison).
+
+The first combined-policy measurement at **`6610f0b`**, with GPT-6 Astra/high,
+improves Native correctness on the same known cohort **9/20 → 20/20**, including
+**5/16 → 16/16** answerable questions and **100%** required-evidence coverage.
+Both evidence-chain questions are now correct; the controls remain 4/20 and
+8/20. Actual execution uses 48 searches and 20 fresh reference validations.
+
+The same wrong forget proposal remains: retention partitions are identical
+in all 20 cases. Review mode defers all **91 proposals**, verifies every
+pending row remains readable and executes **zero Native Forget requests /
+physical purges**. This prevents this workflow from executing the mistake;
+it does not improve the model's retention judgment or complete deletion.
+Model calls increase **100 → 120**, and the planning/read/answer sum p95
+increases **23.25 → 37.89 s**, including CLI/bridge overhead and excluding
+retention/setup. This is a known-synthetic regression, not real-workload
+generalization, a production SLA or product/production qualification.
+The [measured result](EVALUATION.md#measured-boundedreview-result) and
+[reviewed aggregate](../examples/copilot-memory-bounded-review-result.json)
+preserve the earlier adverse results and the bounded truncation flags.
+
+The exact measured implementation passes **all eight native jobs** in
+[run36204128294](https://github.com/rioriost/pg_agmemory/actions/runs/36204128294).
+Each core reports **5,027 passed / 134 skipped**, followed by separate
+18 COMMIT/13 request cases and six offline bridge checks. Packaged installation,
+HA, PITR and patched AGE pass on both architectures; each AGE run passes
+218 cases. These engineering results do not broaden the measurement's scope.
+
+## Previous new synthetic cohort: fixed model and query policy
+
+`unseen-synthetic-v1` adds 20 separately authored English/Japanese scenarios,
+139 events and more varied evidence positions, including near-topic distractors,
+two evidence chains and three double corrections. Four answerable cases also
+have recent-window evidence. The selected cohort is explicit; `pilot-v1`
+remains the default. Histories and gold labels are reviewed/frozen before model
+use; they are not independent human or blinded real-world data.
+
+The query-planning module, Copilot transport, original case generator, prompts
+and scoring formulas remain unchanged. Reports accept an explicit case set and
+bind actual cohort/scorer/query hashes using a v3 recipe, rather than faking
+the old source identity. Direct retrieved evidence coverage is now reported
+separately from historical citation-based source recall. No production serving,
+worker, SQL search, authority or schema behavior changes.
+See [the cohort contract](EVALUATION.md#selecting-a-separately-frozen-evaluation-cohort).
+
+The first run at **`c521329`** completes 100 calls, but Native answers only
+**9/20** correctly versus **8/20** for recent context and **4/20** without memory.
+On the 16 answerable questions the figures are **5 / 4 / 0**, respectively.
+All four forget/abstention questions remain correct. Retrieved required-source
+coverage is **34.375%**; one incomplete evidence chain produces a wrong answer.
+Of 49 gold-keep events, 48 survive; all 90 gold-forget events are purged, plus
+one unrelated durable constraint incorrectly selected for deletion. The lost
+event is not the missing answer source in that case.
+
+The earlier 20/20 result therefore **does not generalize adequately** to this
+new synthetic cohort. Literal vocabulary/inflection, correction context and
+multi-step evidence retrieval remain product work; conservative retention also
+needs attention. No model/query/prompt/gold change was made after this run.
+Native recall p95 is **56.27 ms**; the model-query/recall/answer sum p95 is
+**23.25 s**, including CLI/bridge overhead, not a production SLA.
+See [full findings](EVALUATION.md#first-new-cohort-result-generalization-remains-insufficient)
+and [reviewed aggregate](../examples/copilot-memory-unseen-result.json).
+
+Engineering qualification of that exact source passes all eight native jobs
+in [run36136175922](https://github.com/rioriost/pg_agmemory/actions/runs/36136175922):
+both core architectures report **4,835 passed / 134 skipped**, plus separate
+18 COMMIT/13 request cases and six offline bridge checks. Packaged installation,
+HA, PITR and patched AGE remain successful. That does not override the
+unsatisfactory product-quality finding.
+
+## Previous query integration: explicit lexical plans, unchanged search semantics
+
+The first pilot exposed an interface gap, not a need to broaden authorization
+or silently replace lexical search. Native capabilities now declare
+`pgag-lexical-query-v1`; the same all-lexeme/no-stemming guidance appears in the
+Native query schema, MCP recall tool and hook schema. The provider-independent
+planner requests 1–3 short literal terms and validates/compiles them into the
+existing string query. Invalid plans never fall back to empty-query browsing.
+
+SQL matching, ranking, RLS, deletion/time filters, model selection and request
+limits are unchanged. The opt-in evaluator defaults to explicit `lexical-v2`,
+checks the real server's contract before dispatch and before purge, and records
+raw plans/compiled queries under a new recipe digest. `legacy-v1` remains
+available with its original recipe. The case/scorer/retention/answer source and
+the first published measurement are untouched. Any repeat is a regression
+comparison on already-diagnosed cases, not held-out product qualification.
+See [the query contract](operations/README.md#lexical-query-planning) and
+[comparison method](EVALUATION.md#lexical-v2-query-planning-comparison).
+
+The fixed-model v2 run at **`0a8be6e`** completes all 100 calls without invalid
+responses or retries: Native correctness rises **5/20 → 20/20**, and correctness
+on answerable questions **1/16 → 16/16**. Both controls remain 4/20, and the
+40 keep / 100 forget decisions remain correct. Native recall p95 is **52.75 ms**;
+the model-query/recall/answer sum p95 is **22.98 s**, so this is not an
+end-to-end speed improvement. [V2 evidence](../examples/copilot-memory-lexical-v2-result.json)
+preserves the initial result and explicitly sets `held_out=false`.
+
+Local real PostgreSQL/adapter coverage passes 609 cases. The first native run
+passes 4,688 core cases but fails six wrapper-argument tests on each architecture
+because the test image omitted the shell wrapper. The COPY list is corrected,
+and a standalone image without a source overlay passes all 205 focused offline
+cases / 13 expected database skips; production/query code and measured recipes
+are unchanged by that packaging correction. Final **`f28aa44`** passes
+**all eight native jobs** in [run36120398956](https://github.com/rioriost/pg_agmemory/actions/runs/36120398956).
+Each core passes **4,694 cases / 134 skips**, then 18 COMMIT and 13 request
+cases, all packaged/optional-install lifecycles and six offline bridge tests.
+HA, PITR and patched AGE pass on both architectures. This qualifies the
+implementation increment, not generalization beyond the measured cohort.
+
+## Previous product-usefulness pilot: retention works, retrieval remains inadequate
+
+The first complete fixed-model Copilot experiment at **`862fb2b`** ran
+**GPT-6 Astra/high**, 20 bilingual synthetic scenarios and 100 calls.
+Model selection remains configurable; the evaluation bridge does not change
+the production provider/worker contracts. Scenarios and scoring were frozen
+before inference, and four earlier harness failures remain separately recorded.
+
+Retention matched all **40 keep / 100 forget** decisions, with no required
+memory purged. Nevertheless, no-memory and recent-window arms scored **4/20**,
+versus **5/20** for Native lexical memory. Four correct results are required
+abstentions: only **1/16 answerable questions** was answered correctly with
+memory. Required-source recall was **6.25%**. The experiment completed; it
+**did not qualify useful agent memory**.
+
+Logs expose a query/backend mismatch: unconstrained model-generated natural
+language is fed into all-lexeme lexical search. Preserving the right events
+therefore does not ensure retrieval. Correct query construction and separately
+measured vector/hybrid integration are product work, not deployment-only HA
+requirements. The first result is not retuned into a passing score. Background
+compaction, embeddings, free-form semantic grading and public benchmarks were
+not measured. See [the full pilot result and costs](EVALUATION.md#first-complete-copilot-measurement-product-usefulness-not-qualified)
+and [reviewed aggregate](../examples/copilot-memory-pilot-result.json).
+
+Engineering validation of the measured `862fb2b` passes all eight native jobs
+in [run36091419247](https://github.com/rioriost/pg_agmemory/actions/runs/36091419247):
+each core reports **4,590 passed / 134 skipped**, followed by the separate
+18 COMMIT and 13 request cases, packaged lifecycle and offline bridge checks.
+HA, PITR and patched AGE pass on both architectures. These passing contracts
+do not override the negative product-usefulness finding.
+
+## Previous M5 increment: operator migration, monitoring and recovery checks
+
+**0.4.0.dev1 / API v1 / schema 22** adds two core-only administrator commands,
+without changing shipped migrations, dependencies, runtime vector selection or
+serving authority:
+
+| Surface | Implemented contract |
+|---|---|
+| `embedding-migration` | Read-only exact revision/input-digest coverage for declared source/target model spaces under the selected principal's runtime RLS. `ready`, `incomplete`, `blocked` and `empty` are distinct; neither an empty set nor equal row counts authorize cutover |
+| `monitoring-export` | One-shot Prometheus textfile and explicit operator-policy alerts using existing snapshots. Private atomic publication, unknown states and failure-only output prevent zero-valued/stale success claims; external freshness checks remain mandatory |
+| Schema21→22 upgrade | Rollback/retry assertions now cover AGE projection guard and captured-schema constraint as well as canonical validators, grants, RLS and triggers |
+| Physical PITR | Required WAL continuity is derived from backup/target LSNs with timeline/segment boundaries and bundled-WAL limits, then checked again before owned-primary destruction |
+
+The migration checker does not perform inference, register/delete models,
+switch callers or authorize rollback. Explicit existing embedding upload/query
+flows remain responsible for population and selection. Monitoring does not
+create a scheduler, public endpoint, incident response, historical retention
+store or automatic remediation. Neither new command mutates database state.
+The existing upgrade contract remains maintenance-only with no in-place
+downgrade; a verified isolated backup and matching old code are required.
+
+Frozen local Apple Container arm64 / PostgreSQL 18.6 / pgvector 0.8.6 evidence:
+**4,476 core cases passed / 134 optional skips**, Ruff, strict typing for
+**57 source modules + 3 consumers**, then **18 separate COMMIT cases** and
+**13 request-deadline cases**. All optional-install profiles and non-root
+packaged lifecycle/recovery checks pass, including the new migration command's
+empty-not-ready result and monitoring's private atomic success/failure output.
+The separate actual physical PITR and complete HA v5 labs both pass with the
+tightened shared WAL inspector. Earlier focused counts overlap this suite and
+must not be added. The exact implementation `9ae9c8b` subsequently passes
+**all eight native jobs** in [run36011089240](https://github.com/rioriost/pg_agmemory/actions/runs/36011089240):
+core, HA, PITR and patched AGE on amd64 and arm64. Each core passes **4,476 cases /
+134 skips**, the separate **18 COMMIT** and **13 request** cases, all installation
+profiles and packaged lifecycle/recovery checks, including both new commands.
+This closes the implemented operator/upgrade/WAL increment's repository gates;
+it does not close the target-deployment requirements below.
+
+**M5 production acceptance remains open, not silently implemented by these
+tools.** The target deployment must supply load/concurrency, host/storage
+failure domains, RPO/RTO, backup backend/inventory, recovery/retention windows,
+legal holds, independently protected latest deletion/source authority, and
+collector/alert/history ownership. Only then can backend-specific retention
+enforcement and production recovery/upgrade acceptance be implemented and
+measured. No production storage deletion, cloud deployment, paid inference,
+arbitrary network-partition qualification or restart is performed.
+See the [implementation/acceptance matrix](PG_AGMEMORY_IMPLEMENTATION_PLAN.md#m5-implementation-versus-deployment-acceptance)
+and [operator contracts](operations/README.md#m5-operational-foundations).
+
+## Previous M5 increment: controlled replication connection loss
+
+**0.4.0.dev1 / API v1 / schema 22** adds a controlled connection-loss case after
+synchronous renewal. Only the owned replication role is temporarily rejected
+in the promoted node's HBA; exactly its replacement sender is disconnected.
+Administrator/Native access and `remote_apply` remain unchanged. This is not a
+host firewall modification or a shared-cluster fault.
+
+One distinct guarded observation must time out in real `SyncRep` within the
+existing five-second COMMIT contract, with no success receipt. Admission is
+restored only after measured unknown client exit. The pending private evidence
+does not authorize retry or success. Read-only reconciliation then waits for
+the same synchronous replica and checks the exact receipt and state, without
+replaying the write or executing effects. Original uncertainty, acknowledged
+renewal state, source and checkpoints remain preserved.
+
+Report/reference formats advance to v5; passing requires final reconciliation
+and another live original-primary fence check. All production, serving, restart
+and effect authority remains false. This qualifies neither blackholed transport,
+arbitrary network partition, primary rejoin nor production RPO/RTO.
+See [the owned HA contract](operations/README.md#explicitly-fenced-owned-ha-rehearsal).
+
+Local Apple Container arm64 / PostgreSQL 18.6 / pgvector 0.8.6 passes the full
+v5 lifecycle in **41 seconds**. During rejected replication admission, the
+client exits unknown after **5.0017 seconds**, including **4.9765 seconds** of
+observed `SyncRep`. Only afterward is the original HBA restored and the same
+synchronous peer's exact receipt/state reconciled. Persisted v5 report and
+both reconnected references validate; pending evidence never becomes a client
+success receipt. The final fence check succeeds with no effect execution.
+
+Ruff, strict typing for 55 modules and **915 targeted cases / 25 existing
+live-DB skips** pass. Tests cover pending/final separation, pre-write isolation,
+lost isolation during COMMIT, cleanup/cancellation, exact no-retry reconciliation
+and scoped HBA/PID/restore failure paths. No service/schema/dependency or timeout
+change is introduced. The exact implementation `123d0ec` subsequently passes
+**all eight native jobs** in [run35977080118](https://github.com/rioriost/pg_agmemory/actions/runs/35977080118):
+core, HA, PITR and patched AGE on amd64/arm64. Each core passes **4,262 cases /
+134 skips**, followed by **18 separate COMMIT** and **13 request** cases and
+the installation/packaged recovery lifecycle. This qualifies the declared
+controlled connection-loss lab, not arbitrary network partitions.
+
+## Previous M5 increment: isolated synchronous renewal
+
+**0.4.0.dev1 / API v1 / schema 22** extends the owned SQL-only HA lab with a
+separate synchronous-renewal phase after fresh replacement and fence verification.
+It revalidates baseline, identity, timeline and asynchronous peer before changing
+the owned promoted node's configuration. The restricted writer then verifies
+`remote_apply` and commits one uniquely identified synthetic observation through
+the shared guard, with unchanged five-second query/lock/COMMIT limits.
+
+A sub-second replacement-replay pause must block acknowledgement in actual
+`SyncRep`; after resume, guarded acknowledgement and exact primary/replica state
+must agree. Only the declared single observation may change state. Prior COMMIT
+uncertainty, checkpoint, source and dispatched-effect state remain intact.
+Historical asynchronous evidence is retained as such; a final host-side fence
+recheck is required. Reports/references advance to v4 rather than retroactively
+qualifying v3.
+
+This is a controlled synchronous-policy rehearsal, not authorization to restart
+service/workers or effects, nor production HA, RPO/RTO, partition/rejoin or
+independent failure-domain qualification. All such authority flags remain false.
+See [the owned HA contract](operations/README.md#explicitly-fenced-owned-ha-rehearsal).
+
+Local Apple Container arm64 / PostgreSQL 18.6 / pgvector 0.8.6 passes the full
+v4 lifecycle in **33 seconds**, including a measured **0.0897-second** replacement
+replay pause. The restricted `remote_apply` writer blocks in `SyncRep`, then
+acknowledges the single new observation; exact renewed references and persisted
+v4 report validate. Original uncertainty, earlier asynchronous evidence and
+effect state remain unchanged, and both host fence rechecks succeed.
+Ruff, strict typing for 55 modules and **767 targeted cases / 25 existing
+live-DB skips** pass. No service/schema/dependency change or timeout relaxation
+is introduced. The exact implementation `4895ca6` subsequently passes
+**all eight native jobs** in [run35974807055](https://github.com/rioriost/pg_agmemory/actions/runs/35974807055).
+Each core architecture passes **4,114 cases / 134 skips**, the separate
+**18 COMMIT** and **13 request** cases and the installation/packaged recovery
+lifecycle; HA, PITR and patched AGE pass on both architectures.
+
+## Previous M5 increment: fresh replacement standby
+
+**0.4.0.dev1 / API v1 / schema 22** extends the owned SQL-only HA rehearsal
+after promotion with a fresh asynchronous replacement standby. A new physical
+basebackup comes from the promoted node, not the destroyed original primary.
+Both backup creation and restoration verify the manifest. Exact post-probe
+memory, checkpoint, processing, source and effect state are compared read-only
+on the replacement, preserving the original uncertain-COMMIT evidence.
+
+The lab also checks streaming WAL advancement beyond that backup and rechecks
+that the original primary remains absent. No old data directory, `pg_rewind`,
+same-key replay, application write, effect execution or daemon startup is used
+for this rebuild. The replacement is asynchronous: the promoted node retains
+`synchronous_commit=on` without synchronous standby policy, and serving remains
+unauthorized. New report/reference formats are `pgag-ha-drill-v3` and
+`pgag-ha-reference-v3`; prior v2 evidence does not qualify this additional step.
+
+This is a controlled fresh-node replacement, **not partitioned-primary rejoin,
+automatic failover, renewed synchronous durability or a production RPO/RTO**.
+See [the owned HA contract](operations/README.md#explicitly-fenced-owned-ha-rehearsal).
+
+Local Apple Container arm64 / PostgreSQL 18.6 / pgvector 0.8.6 passes the full
+v3 lifecycle in **25 seconds** (observation, not RTO). The fresh timeline-2
+backup is **53,729,280 bytes**; replacement receive/replay reaches `0/7000000`
+beyond backup end `0/5000120`. Original uncertainty and exact post-probe state
+match, the sender remains asynchronous, and the final original-primary fence
+check succeeds. Persisted report/reference models validate, and all three
+temporary credential/config files are removed.
+
+Ruff, strict typing for 55 modules and **643 targeted cases / 25 existing
+live-DB skips** pass, including nonempty-directory rejection, stale/mismatched
+backup/state/lineage, absent evidence and timeout failures. No service/schema/
+dependency change is introduced. The exact implementation `ee2be6f` subsequently
+passes **all eight native jobs** in [run35972913962](https://github.com/rioriost/pg_agmemory/actions/runs/35972913962):
+core, HA, PITR and patched AGE on amd64 and arm64. Each core passes **3,990 cases /
+134 skips**, then the separate **18 COMMIT** and **13 request** cases and complete
+installation/packaged recovery lifecycle. Earlier in-progress observations do
+not change the final result or expand the asynchronous replacement contract.
+
+## Previous M5 increment: owned HA uncertain-COMMIT reconciliation
+
+**0.4.0.dev1 / API v1 / schema 22** extends the opt-in SQL-only HA rehearsal
+with a separate replay-pause COMMIT deadline case. Restricted runtime writers
+use the shared guard and unchanged five-second acknowledgement limit. The
+client must return `commit_outcome_unknown` and close its connection before
+replay resumes; no success receipt, retry or compensating write is allowed.
+
+Read-only primary/standby reconciliation follows replay resumption. The
+uncertain operation remains distinct from the three acknowledged writes,
+including through the existing owned-primary destruction, fenced promotion,
+exact state comparison and degraded probe. Checkpoint, source cursor and
+dispatched-effect state remain intact; no external effect or daemon starts.
+The new report/reference formats are `pgag-ha-drill-v2` and
+`pgag-ha-reference-v2`. Historical v1 qualification does not cover this case.
+See [the owned HA contract](operations/README.md#explicitly-fenced-owned-ha-rehearsal).
+
+Local Apple Container arm64 / PostgreSQL 18.6 / pgvector 0.8.6 passes the
+complete v2 rehearsal: COMMIT wait **5.001 seconds**, observed `SyncRep`
+**4.986 seconds**, then read-only replica agreement and timeline **1→2** with
+original uncertainty and dispatched-effect state preserved. The client exits
+before replay resumes; the entire drill takes 21 seconds, not an RTO claim.
+The persisted report and reconciled reference validate against their v2 models.
+Ruff, strict typing for 55 modules and **493 targeted cases / 25 existing live-DB
+skips** pass. The exact implementation `05900a6` subsequently passed **all eight
+native jobs** in [run35968449645](https://github.com/rioriost/pg_agmemory/actions/runs/35968449645):
+core, HA, PITR and patched AGE on amd64 and arm64. Each core passes **3,840 cases /
+134 skips**, followed by the separate **18 COMMIT** and **13 request** cases and
+the complete installation/packaged recovery lifecycle. The v2 HA jobs preserve
+the same five-second deadline and all no-restart/no-production-qualification flags.
+
+The first live attempt correctly failed closed on an invalid test assumption:
+the local receipt is not necessarily visible to an ordinary MVCC snapshot
+during `SyncRep`, before transaction-array removal. The corrected observation
+records a pre-COMMIT WAL-insert lower bound, not a commit-record watermark,
+and checks the exact receipt only after replay resumes. No timing threshold
+or production timeout was relaxed to obtain the passing result.
+
+This adds one controlled physical-replica observation, not a general
+reconciliation API or production failover controller. Catch-up occurs before
+fencing; network partition, uncertain-catch-up promotion, rejoin, independent
+failure domains and production RPO/RTO remain unqualified. All service/effect
+restart and production-qualification flags remain false.
+
+## Previous M5 increment: Native request deadlines
+
+**0.4.0.dev1 / API v1 / schema 22** adds a cumulative **30-second `/v1/`
+application budget**, including **one second reserved for error delivery**.
+Authentication, receive, connection/admission, handler, COMMIT and response
+work share the first 29 seconds; existing shorter phase limits remain.
+No migration, dependency or resource-profile change is introduced.
+
+An expired request closes its owned connection before task cancellation.
+Pre-COMMIT expiry is `503 request_deadline_exceeded`; in/after-COMMIT expiry
+before response delivery is non-retryable `commit_outcome_unknown`. Buffered
+success remains suppressed, partial delivery is never followed by a second
+response, and normal/error sends both have an absolute endpoint. External
+cancellation remains cancellation; completed timers cannot affect later requests.
+See [the request deadline contract](operations/README.md#native-request-deadline).
+
+Local Apple Container arm64 evidence (PostgreSQL 18.6 / pgvector 0.8.6):
+Ruff, strict typing (**55 modules + 3 consumers**), and **3,695 core cases
+passed / 134 skipped**. Separate fresh missing-standby primaries passed the
+unchanged **18 COMMIT cases** and **13 request cases** (57.90 seconds for the
+request stage), including the production-default cumulative budget, startup/
+admission waits, lost ACK/cancel-channel blackhole, response stalls and timer
+isolation. All optional-install and packaged API/SDK/worker/MCP/hook/recovery
+smokes passed. The exact implementation `df1055b` subsequently passed **all eight
+native jobs** in [run35961680440](https://github.com/rioriost/pg_agmemory/actions/runs/35961680440):
+core, HA, PITR and patched AGE on both amd64 and arm64. Each core job passes
+**3,695 cases / 134 skips**, **18 separate COMMIT cases**, **13 separate request
+cases**, optional installations and the full packaged lifecycle. These results
+qualify the bounded application contract, not production HA or network RPO/RTO.
+
+The admission regression measures client exit before releasing its owned
+blocker and observes backend cleanup separately. Each fault pytest process
+receives a fresh cluster for the legacy-migration fixture; tests do not weaken
+the fixture or mistake a still-waiting backend for a failed client deadline.
+
+This does not prove backend termination, rollback, remote durability or safe
+restart. A responsive event loop is required; client/proxy latency and blocking
+code are not covered by a network SLA. Authoritative reconciliation,
+partition/rejoin, independent failure domains and production RPO/RTO remain open.
+
+## Previous M5 increment: page-bounded assertion history
+
+**0.4.0.dev1 / API v1 / schema 22** additionally materializes each history page
+and limits relation targets/evidence to that page plus lookahead. Referenced
+episodes are materialized before evidence aggregation. This is an
+application query correction, not another migration or a timeout increase.
+Current RLS, metadata-only output, descending ordinals, missing-row rejection
+and whole-page evidence/endpoint validation remain unchanged.
+
+The schema-22 [run35940492128](https://github.com/rioriost/pg_agmemory/actions/runs/35940492128)
+at `8bb7073` passed **seven of eight native jobs**: amd64 core and both HA, PITR
+and patched AGE jobs. Arm64 core passed the exact-limit COMMIT, replay and
+Explain checks but failed the subsequent typed history page with a five-second
+statement timeout (**3,633 passed / 133 skipped / 1 failed**).
+The earlier local plan already showed repeated protected target scans
+(`950 rows × 101 loops` on the first page); the native failure exposed the same
+remaining read-path cost, not a COMMIT-outcome regression.
+That failed job did not reach its isolated COMMIT stage.
+
+Local Linux arm64/PostgreSQL 18.6 passes **27 focused history/revision cases**
+and **30 SDK/contract/relation cases** (overlapping, not additive), plus Ruff
+and strict typing for 54 source files and three consumers. Four real runtime
+plan variants—automatic, forced custom, actual prepared generic and generic
+nested-loop-only—check first/middle/last pages under the unchanged five-second
+statement timeout. Target scans are limited to at most 101 rows in one pass.
+A single linear evidence/history scan is permitted when chosen by the planner,
+not repeated full-history scans per returned revision. Hidden historical
+targets still fail selected pages but do not invalidate an unreturned sentinel.
+The exact implementation `13fa132` subsequently passed **all eight native jobs**
+in [run35943204446](https://github.com/rioriost/pg_agmemory/actions/runs/35943204446):
+core, HA, PITR and patched AGE on both amd64 and arm64. Each core job passes
+**3,639 cases / 133 optional skips**, followed by **18 separate real COMMIT
+cancellation/deadline cases**, installation profiles, production smokes and
+isolated recovery. This closes the native failures recorded above without
+relaxing the five-second limits or RLS. It does not qualify production HA,
+RPO/RTO, partition/rejoin, whole-request deadlines or the v6 resource profile.
+
+## Previous M5 increment: bounded revision validation
+
+**0.4.0.dev1 / API v1 / schema 22** adds migration 022 for deferred assertion
+history and relation-shape checks. Bounded materialized inputs avoid repeatedly
+scanning evidence and targets under invoker RLS. The 1,000-revision contract,
+integrity checks and fixed five-second COMMIT acknowledgement budget are
+preserved; no constraint work is moved outside that budget.
+Use [matching components and the schema-22 upgrade procedure](operations/README.md#schema-22-revision-validation).
+Schema-21 artifacts are historical, not authority to serve the upgraded graph.
+
+Native [run35934493283](https://github.com/rioriost/pg_agmemory/actions/runs/35934493283)
+at `3daae55` passed both HA, PITR and patched AGE jobs but failed both core jobs
+at the exact 1,000-revision boundary (**3,618 passed / 130 skipped / 2 failed**
+per architecture). Unlike the earlier packaging mock failure, this was a real
+deferred-validation cost: local PostgreSQL `auto_explain` observed about
+**16.4 seconds**, **500,500 evidence rows** and **7 million shared-buffer hits**
+for one evidence check; the target join also visited nearly a million rows.
+The deadline correctly withheld success, exposing a pre-existing quadratic
+query plan. The correction does not increase the deadline or bypass RLS.
+The failed run never reached the isolated COMMIT fault stage.
+
+The frozen local Linux arm64/PostgreSQL 18.6 core run passes **3,634 cases /
+133 optional skips**, plus **18 separate real cancellation/deadline cases**.
+The exact-limit regressions measure successful guarded COMMIT at **less than
+five seconds** for both assertion kinds and preserve replay/history. Schema
+21→22 upgrade rollback and successful replacement preserve function identity,
+invoker security, grants, RLS policies and existing memory constraints/triggers.
+Invalid historical gaps, evidence, heads, intervals and relation targets still
+produce confirmed rollback. All five installation profiles, non-root runtime
+smokes and isolated schema-22 operational-state recovery pass.
+
+The separate patched AGE run passes **218 cases** and real HTTP publication,
+stale/disabled rejection and explicit rebuild checks, including historical
+schema-20/21 receipts. Counts overlap and must not be added. Ruff and strict
+typing for 54 source files and three consumers pass. These are local observations,
+not completed native CI qualification of this checkpoint. The schema-22 v6 graph
+recipe preserves workload/thresholds but has no new resource qualification;
+frozen M4 v4 and schema-21 M5 v5 recipes retain their original identities.
+
+Whole-request deadlines, authoritative reconciliation, partition/rejoin,
+independent failure domains and production RPO/RTO qualification remain open.
+
+## Previous M5 increment: bounded COMMIT acknowledgement
+
+**0.4.0.dev1 / API v1 / schema 21** adds a fixed **5-second local
+acknowledgement budget** at guarded outer COMMIT boundaries, for synchronous
+administrator commands and asynchronous API/worker transactions. Expiry does
+not depend on a server cancel request succeeding. It interrupts the exact
+connection and preserves `commit_outcome_unknown`, suppressed success receipts,
+non-retryable adapter errors and worker termination. Successful commits must
+disarm the deadline before the connection can be reused.
+
+Final local Linux arm64/PostgreSQL 18.6 checks pass **1,542 focused cases /
+26 optional AGE/logical-slot skips**, **2,609 non-integration cases / 179
+database-dependent skips**, and **18 separate cancellation/deadline cases**.
+The first two counts overlap and must not be added. Real sync/async SyncRep
+and dropped-COMMIT-ACK tests enforce **4.5 <= elapsed < 8 seconds** for the
+fixed five-second budget, without external cancellation. They preserve local
+rows, suppress buffered 201/admin receipts, stop worker reservation continuation
+and leave successful connections usable across transaction bodies longer than
+five seconds. SyncRep backend teardown occurs after measuring the client exit;
+it is not proof that disconnect itself releases the backend.
+Ruff, strict typing for 54 source files and three typed consumers pass; the
+non-root packaged runtime exercises watchdog creation/disarm without source
+mounts. These are local observations, not completed native CI qualification.
+
+This does not change transaction-body, migration, provider or whole-request
+limits. Client disconnect is not proof of backend termination, rollback or
+replication. The budget is not a hard real-time guarantee under host failure;
+external cancellation also retains the driver's separate cleanup semantics.
+End-to-end deadlines, partition/rejoin, independent storage, authoritative
+reconciliation and production RPO/RTO qualification remain open.
+See [the deadline contract](operations/README.md#commit-acknowledgement-deadline).
+
+## Previous M5 increment: unconfirmed COMMIT outcomes
+
+**0.4.0.dev1 / API v1 / schema 21** now guards write-capable synchronous and
+asynchronous transaction exits. A synchronous-replication cancellation warning
+after local commit or a lost COMMIT acknowledgement cannot release a buffered
+success response. Native API returns sanitized `503 commit_outcome_unknown`
+with `retryable:false`; mutation adapters retain `outcome_unknown:true`.
+Administrative mutations use the same error and uncertainty flag.
+Workers stop without compensating failure writes, another model dispatch or
+automatic loop retry. Migration, lexical rebuild and provisioning are covered;
+read-only operator snapshots retain their non-mutating contract.
+
+Local Linux arm64/PostgreSQL 18.6 passes **1,474 focused cases / 26 optional
+AGE/logical-slot skips**, plus **10 separate real COMMIT-outcome cases** on an
+owned primary configured with a missing synchronous standby. These observe
+`SyncRep`, cancel only the named test backend, and confirm local persistence,
+suppressed success receipts, worker stopping and ordinary pre-COMMIT rollback.
+Warning-suppressing session defaults and local-only same-key replay are covered.
+Ruff, strict typing for 53 source files and three typed consumers pass.
+The main container runner now includes the isolated cancellation stage in both
+native CI architectures; this local evidence is not completed native CI or
+production qualification. No timeout or acceptance threshold was relaxed.
+
+Native [run35924742146](https://github.com/rioriost/pg_agmemory/actions/runs/35924742146)
+at `e5c7d55` passed both HA, PITR and patched AGE jobs, but both core jobs
+failed one offline packaging-ledger test (**3,564 passed / 125 skipped** each).
+Its unconstrained connection mock was mistaken for pipeline mode by the new
+guard; this was not a database failure. The isolated test correction mocks and
+asserts the guarded boundary explicitly while preserving all migration SQL/ledger
+checks. Packaging plus guard contracts pass **100 local cases**. The failed
+native runs did not reach the separate COMMIT-cancellation stage or qualify core.
+The correction at `aa3eb98` subsequently passed **all eight native jobs** in
+[run35932899722](https://github.com/rioriost/pg_agmemory/actions/runs/35932899722).
+That qualifies the earlier cancellation increment, not the later deadline or
+schema-22 changes.
+
+Lookup and same-key replay can reconcile local receipts, not certify remote
+durability or authorize promotion/restart. Production HA, partition/rejoin,
+independent failure domains and RPO/RTO remain unqualified. Statement timeout
+alone does not reliably bound synchronous COMMIT waiting; end-to-end deadlines
+and lost-acknowledgement/partition recovery still need separate qualification.
+See [the COMMIT contract](operations/README.md#unconfirmed-commit-outcomes).
+
+## Previous M5 increment: replication observations and owned HA
+
+The next **0.4.0.dev1 / API v1 / schema 21** increment adds `replication-status`
+and a two-node SQL-only HA rehearsal. The observer distinguishes physical and
+logical senders, preserves role-specific WAL fields, exposes no connection
+details and grants no promotion/fencing authority. Live statistics are explicitly
+non-atomic, and the observer's settings do not prove every writer's policy.
+
+The owned lab requires explicit opt-in, verifies `remote_apply` on actual
+restricted writer connections, observes a short `SyncRep` wait, rejects
+promotion before fencing, and destroys/verifies absence of its primary before
+promoting the exact standby. Three acknowledged writes, source cursor,
+checkpoint and dispatched effect state survive timeline **1→2**. A single
+post-promotion Native probe runs without starting an API or worker; the node
+remains explicitly degraded and `serving_authorized:false`.
+
+Packaged-image Linux checks pass **349 cases / one optional logical-slot skip**,
+Ruff and strict typing for 52 source files. The logical configuration separately
+passes all **80 replication-observer cases** without skips; counts overlap,
+not additive. All five isolated install profiles pass. The actual HA run passes
+with a **92.30 ms** controlled pause and a **16-second** observed total excluding
+image construction; these are not latency or RTO guarantees. Its production,
+failure-domain, network-partition and commit-timeout qualification flags remain false.
+Native CI now runs independent core, AGE, PITR and HA pairs on amd64/arm64.
+
+PostgreSQL synchronous wait cancellation can warn after local commit. This
+lab rejects notices and never cancels/retries its writer; production API/worker/
+administrator-wide cancellation, lost-acknowledgement and partition/rejoin
+semantics remain an explicit M5 gate. No general HA or RPO-zero claim is made.
+See [the HA contract](operations/README.md#explicitly-fenced-owned-ha-rehearsal).
+
+## Previous M5 foundation: operator snapshots and paused PITR
+
+Current development is **0.4.0.dev1 / API v1 / schema 21**, stage
+`m5-production-candidate`, not a production-qualified release. This first
+increment adds an administrator-only, read-only operational metadata snapshot
+and a SQL-only physical basebackup/WAL point-in-time-recovery lab. The snapshot
+does not take the tenant admission barrier or expose memory text, credentials
+or source labels. The lab destroys its owned primary, restores to a named point,
+and requires recovery to remain paused/read-only because later source authority
+differs. Neither feature promotes a server, starts clients/workers or claims
+HA, RPO/RTO, independent failure domains or backup-retention enforcement.
+
+The new development graph recipe has its own v5 identity; the qualified M4 v4
+recipe is preserved byte-for-byte in `examples/graph-resource-profile-m4-v4.json`.
+No M4 timing result or qualification is relabeled for this development version.
+Local Linux arm64 passes **662 focused cases**, strict typing for 51 source
+files, and all five isolated package profiles. After composing monitoring with
+the paused restore, the final **80 PITR contracts** pass separately (overlapping
+the focused suite, not an additional aggregate total).
+The actual physical drill passes: a verified **53,637,120-byte** basebackup and
+**67,123,200-byte** WAL archive restore the named point after primary destruction.
+It proves the post-backup target write survives, the later write is absent,
+latest source history differs, and the real standby snapshot remains
+non-authorizing. Its observed 17-second total excludes runtime-image construction
+and is not an RTO claim. Private physical files are retained locally, not published.
+The first native run exposed a test-image COPY omission masked by local source
+mounts: PITR/AGE passed, but both core jobs stopped during test collection.
+The isolated packaging fix **`0a5cd95`** passed image-only collection and contracts;
+[run35876011552](https://github.com/rioriost/pg_agmemory/actions/runs/35876011552)
+then passed all six jobs. Core each passed **3,304 cases / 116 optional skips**
+and packaged/restore smokes; AGE each passed 84 profile and 214 enabled cases
+plus canonical-only recovery; both native PITR labs passed. These qualify that
+foundation, not the later HA increment.
+See [M5 operations](operations/README.md#m5-operational-foundations).
+
 ## M4 integration pilot: v0.3.1
 
 **Schema-preserving dependency-security maintenance release:** service
@@ -31,13 +850,15 @@ packages. The publication handoff changes documentation only; runtime source,
 dependency lock, build scripts, tests, examples and workflows match that
 qualified checkpoint.
 
-`examples/graph-resource-profile.json` advances its versioned profile identity
-to `M4-bounded-native-graph-v4.1` (`service_version` `0.3.1`, digest
-`f6385353f5364cc3db6a2d2a688f0356533e077de9e999271d364535bd86fa16`), while
-retaining `examples/graph-resource-profile-m4-v4.json` (`cba4b77ce48090e5e675406fd3a26d6d1f4be1a8efbaa7837f4a1cd76f0aff55`)
-unchanged. No new shared-host graph-resource benchmark run is claimed for
-`v0.3.1`; bounded native graph timing evidence remains anchored to the
-`v0.3.0` (`a869629`) `v4` measurement below. Existing deployments must rebuild
+The versioned `v0.3.1` profile recipe `M4-bounded-native-graph-v4.1`
+(`service_version` `0.3.1`, digest
+`f6385353f5364cc3db6a2d2a688f0356533e077de9e999271d364535bd86fa16`) is
+retained as `examples/graph-resource-profile-m4-v4.1.json` alongside
+`examples/graph-resource-profile-m4-v4.json`
+(`cba4b77ce48090e5e675406fd3a26d6d1f4be1a8efbaa7837f4a1cd76f0aff55`).
+No new shared-host graph-resource benchmark run is claimed for `v0.3.1`;
+bounded native graph timing evidence remains anchored to the `v0.3.0`
+(`a869629`) `v4` measurement below. Existing M4 deployments must rebuild
 application images and optional adapter environments from tag `v0.3.1` to pick
 up the updated dependency lock.
 

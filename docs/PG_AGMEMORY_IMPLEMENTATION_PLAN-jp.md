@@ -2,9 +2,9 @@
 
 [English](PG_AGMEMORY_IMPLEMENTATION_PLAN.md) | 日本語
 
-- 文書版: 1.6.1 / M4 v0.3.1 security保守引き継ぎ、2026-12-15
+- 文書版: 1.19 / M5開発およびM4 v0.3.1 security保守引き継ぎ、2026-12-15
 - 作成日・原案に記載された外部仕様の確認日: 2026-09-16。本改訂・翻訳で外部仕様やversionの再確認は行っていない。
-- 状態: M4 v0.3.1/APIv1/schema21は、v0.3.0（固定a869629が両native architecture、通常/AGE復元、新graph資源v4を通過）で完了した明示保持integration pilot契約に対し、固定b2fa023で両native architectureと通常/AGE復元を通過した依存packageのsecurity更新（`PyJWT` 2.15.1、`certifi` 2026.11.20、`opentelemetry-api` 1.46.1、および`[langgraph]`の`langgraph-sdk` 0.4.17 / `langsmith` 0.16.12と`meteorjson`移行）を提供する。SQLは既定、修正AGE72707aaはopt-in、復元は明示的な再照合/再開を要求する。次はM5 production candidate。公開済みM2/M3/v0.3.0と過去証跡は変更しない。[STATUS](STATUS-jp.md)と[EVALUATION](EVALUATION-jp.md)を参照。
+- 状態: M5開発を0.4.0.dev1/APIv1/schema23で継続し、明示選択する英語stemming（`en-snowball-v1`）、revision遅延検査の再走査削減、COMMIT結果guard、運用/複製観測、paused SQL-only PITR、所有primaryのfencingを確認するHA rehearsalを追加。同期待機cancelをrollbackや複製成功とは扱わないが、本番HAとpartitionの認定は残る。公開済みM4 v0.3.0（a869629のnative/復元/資源証跡）およびschema維持の依存package security保守release v0.3.1（b2fa023のnative/復元認定）は変更せず、SQL既定・修正AGE72707aa opt-inを維持する。[STATUS](STATUS-jp.md)と[EVALUATION](EVALUATION-jp.md)を参照。
 - 対象: PostgreSQLを唯一のアプリケーション永続基盤とする、独立したOSS Agent Memory Service
 - 起点: 「LLMエージェント記憶実装説明」の会話。既存製品の内部実装を再現するものではない。
 
@@ -110,6 +110,11 @@ M2以降の完了gateから外す。合格扱いにも、別の必須作業へ�
 普遍的なmodel品質保証にはしない。検索実装の契約への一致は引き続き必須である。
 17–18章は過去の証跡・ADRにあるmilestone/品質gateの記述に優先する。
 認可、決定的な正しさ、復旧、資源上限の要件は緩和しない。
+
+**2026-09-25の製品評価追加:** 固定modelで実agentの保持/忘却、検索、回答を測るpilotを、
+上記の基盤gateとは別に実施する。ユーザー選択可能なCopilot生成と独立した合成oracleを使い、
+失敗を保持する。撤回した数値閾値は復活させず、一つのpilotで一般的なmodel品質や本番運用を認定しない。
+[version付きpilot契約](EVALUATION-jp.md#固定modelのcopilot-agent-memory-pilot2026-09-25)を参照する。
 
 ## 2. 現行技術の確認と設計への反映
 
@@ -839,9 +844,87 @@ feature flagや良いmodel benchmarkで安全性gateの不合格を回避して�
 | M2 / core MVP v0.1 | 信頼できるcore API/SDK/MCP/hook、明示したgeneration/embedding interface、hybrid検索、非破壊圧縮、隔離logical restore | 18章の本体契約/資源gate、対応履歴全体の復旧と呼出し会計照合、意味的合格点なしの参考benchmark一つ | 下記の制限内でv0.1.0として完了 |
 | M3 / graph MVP v0.2 | 修正AGE72707aa opt-in、上限付き時間探索、検証済み世代、canonical-only再構築 | 固定4204892のnative/資源認定とv0.2.0 source引き継ぎを宣言範囲で完了 | 完了 |
 | M4 / 統合pilot v0.3 | agent/harness一つとの連携、任意postgresem adapter、外部source失効/freshness。rerank adapterは明示した連携要求がある場合のみ任意追加 | version付きschema、認証委譲、明示restore/refresh、source削除と部分障害の伝播。副作用の無条件再実行なし | 下記の明示保持pilotとしてv0.3.0（security保守v0.3.1）で完了 |
-| M5 / 本番候補 | 容量/HA/PITR、運用監視、upgrade、embedding空間の移行、backup retention | 宣言load/RPO/RTO/retentionの検証、互換性とrollback/roll-forward契約。model移行はidentity/分離を守り、品質競争はしない | pilot後 |
+| M5 / 本番候補 | 容量/HA/PITR、運用監視、upgrade、embedding空間の移行、backup retention | 宣言load/RPO/RTO/retentionの検証、互換性とrollback/roll-forward契約。model移行はidentity/分離を守り、品質競争はしない | 進行中。下記foundationだけでは本番認定しない |
 
 M2はgraph要件を満たす最終版ではない。早期利用可能なcore MVPと、要求されたAGE/SQL/PGQを含むM3のgraph MVPを明確に区別する。SQL/PGQの安定版採用はPostgreSQLの公開状況と実測次第であり、M3のAGE経路の完了を待たせない。
+
+### M5 foundationと残る本番gate
+
+最初の独立作業は、read-only運用snapshotと物理WAL復元labです。
+`operations-status`は管理者専用read-only repeatable-read snapshot、
+正確なmetadata集約、一つのDB時計を使い、tenant admission barrierを取得しません。
+payload公開、状態変更、metrics永続化、graph serving認定、復元承認は行いません。
+
+PITR harnessは実物理basebackupとWAL archiveを作成し、所有primaryを破棄して
+named pointへ復元し、pause/read-onlyを維持します。過去状態の一致だけでなく、
+最新sourceとの差分も要求し、実paused standbyで運用snapshotを検証します。
+`restore_authorized:false`、`production_qualified:false`を維持し、
+drill時間をRTO保証としません。物理fileは非公開の運用copyであり、
+application indexや公開release assetではありません。
+
+`replication-status`は非原子的・非承認のlocal複製観測を追加します。
+続く所有HA labでは、実writerの`remote_apply`、短いreplay pause待機、
+fencing前の拒否、primary破棄後の明示昇格、確定fixture/effect状態の保持を確認します。
+昇格先はdegradedで、一般servingは承認しません。同一hostの静止状態での実験なので、
+partition、rejoin、独立storage、同期COMMIT timeout/cancelを認定しません。
+PostgreSQLは同期待機cancel時にlocal commit後でもwarningを返す場合があり、
+本番の損失上限を宣言する前にapplication全体の結果分類を別途認定する必要があります。
+
+次のincrementでは共通の書込みCOMMIT guardを追加します。同期待機cancelや応答喪失を
+成功/rollbackと扱わず、`commit_outcome_unknown`を返します。Native mutationと管理commandは
+不明状態を維持し、workerは補償書込みや自動retryをせず照合のため停止します。
+local receipt/replayはremote durabilityの証拠ではありません。
+application側の結果処理であり、本番HA gate完了とは扱いません。
+guard対象outer COMMIT応答には、server cancelの到達に依存しない固定5秒の
+application budgetを設けます。期限超過は結果不明のままで、自動retryを承認しません。
+transaction本文とend-to-end requestは別の制限で、本番RPO/RTOや
+backend停止、rollback、複製完了を証明するものではありません。
+migration022では、1,000 revisionでdeadlineにより顕在化した遅延history/evidence/target検査の
+再走査を減らします。invoker RLSと整合性検査を維持し、COMMIT budget内で実行します。
+schema22 componentとgraph artifactの再構築が必要で、過去M4認定は読み替えません。
+Native `/v1/`には最後の1秒をエラー用に確保する30秒のapplication deadlineを適用します。
+所有接続を閉じてからtaskをcancelし、COMMIT中の期限超過は非retryableな結果不明を維持します。
+application処理の上限であり、backend lifetimeやend-to-end network待機の保証ではありません。
+v2所有HA rehearsalはreplay停止中の実5秒COMMIT期限超過を観測し、再開後のreplicaを
+read-onlyで完全照合してから既存fence/promotion手順へ進みます。
+不明な操作は確定書込みと区別し、retryやeffect実行を行いません。
+fencing前の追従照合であり、partition/rejoinや本番損失上限の認定ではありません。
+v3所有labは昇格後timelineのmanifest検証済みbackupから新しい非同期置換先を構築し、
+read-only完全状態とstreaming WALの検証、最後の旧primary fence再確認を追加します。
+旧directory利用、partitionしたprimaryのrejoin、同期policy再確立、service再開は承認しません。
+別のv4 lab phaseは置換先/fenceの事前確認後、所有同期policyを明示的に再構成し、
+制限付きwriterのguard対象COMMIT一件が置換先replayを待つことを観測します。
+完全状態、元の不明性維持、再度のhost fence確認を要求し、本番servingは承認しません。
+v5 labは複製role限定のHBA拒否とsender切断を追加し、接続許可復元前のguard対象COMMIT不明と、
+復元後のread-only完全照合を確認します。書込みretryはせず、
+任意network partition、blackhole、primary rejoin、本番再開は認定しません。
+
+本番gateには引き続きhost/storage failure domain、負荷、RPO/RTO目標の宣言、
+HA/partition fencingとfailover drill、alert/metrics保持、
+互換性/upgrade rehearsal、identity/isolation/coverageを守るembedding-space移行、
+backup/WAL保持期限の強制が必要です。同一hostのSQL labでは代用せず、
+AGE物理復元の認定にも使いません。cloud配置、有料provider呼出し、自動promotion、
+source grant更新、service再開は行いません。
+[運用契約](operations/README-jp.md#m5-operational-foundations)を参照してください。
+
+### M5実装と配置先受入れの区別
+
+repository実装と本番受入れは別の成果物です。残る運用作業では明示的なembedding-space準備確認、
+時間/出力を限定した監視export、既存upgrade/PITR回帰の補強を行います。
+新しいglobal model selector、自動backfill、backup削除service、failover controllerは作りません。
+
+| gate | repository実装 | 配置先から引き続き必要な証跡 |
+|---|---|---|
+| COMMIT/request上限・HA/PITR | 共通guard、累積HTTP期限、所有物理復旧/HA lab | topology、独立failure domain、通信障害、admission/fencing、RPO/RTO |
+| embedding-space移行 | 明示model登録/upload/query identity、read-only移行準備確認 | target model/provider、最新coverage、application切替/切戻し、承認済み費用・model評価 |
+| 監視 | read-only snapshotとone-shot運用export | collector/scheduler管理、alert配送、freshness検出、履歴保持、incident対応 |
+| upgrade | transactional migration、厳密ledger互換性、失敗rollback、schema22 AGE guard/constraint検査 | 配置先backup、対応する新旧deployment、maintenance window、隔離rollback/roll-forward rehearsal |
+| backup/WAL保持 | 検証済み物理復元、必要WAL連続性preflight、最新authority差分の拒否 | storage backend/inventory、復元window、expiry/legal hold、独立保護した最新deletion/source authority |
+| capacity | 境界付き実行可能resource recipeとversion付き過去測定 | workload、同時数、host/storage profile、現versionの受入れ測定 |
+
+実装完遂の依頼から保持期間、本番SLO、有料推論予算、配置先、削除権限を推測しません。
+これらの指定なしにM5本番gateは閉じず、ローカルtest、metadata snapshot、
+過去時点への復元成功を本番認定の代用にしません。
 
 ### M4明示保持pilotの受入れ
 

@@ -2,9 +2,9 @@
 
 English | [日本語](PG_AGMEMORY_IMPLEMENTATION_PLAN-jp.md)
 
-- Document version: 1.6.1 / M4 v0.3.1 security maintenance handoff, 2026-12-15
+- Document version: 1.19 / M5 development with M4 v0.3.1 security maintenance handoff, 2026-12-15
 - Creation date and external-specification review date recorded in the original draft: 2026-09-16. External specifications and versions have not been reverified for this revision or translation.
-- Status: M4 v0.3.1/APIv1/schema21 ships dependency-security updates (`PyJWT` 2.15.1, `certifi` 2026.11.20, `opentelemetry-api` 1.46.1, and `[langgraph]` `langgraph-sdk` 0.4.17 / `langsmith` 0.16.12 on `meteorjson`), qualified at frozen `b2fa023` across both native architectures and ordinary/AGE recovery over the explicit-retention integration-pilot contract completed in v0.3.0 (`a869629`, which also passed fresh graph-resource v4). SQL remains default, patched AGE72707aa opt-in, and recovery requires explicit revalidation/restart. M5 production-candidate work follows. Published M2/M3/v0.3.0 and historical evidence remain unchanged. See [STATUS](STATUS.md) and [EVALUATION](EVALUATION.md).
+- Status: M5 development continues as 0.4.0.dev1/APIv1/schema23 with opt-in English stemming (`en-snowball-v1`), bounded revision validation, COMMIT outcome guards, operational/replication observations, paused SQL-only PITR and an explicitly fenced owned HA rehearsal. Application handling of canceled synchronous waits no longer implies rollback or replication success; production HA and partition qualification remain open. Published M4 v0.3.0 (`a869629` native/recovery/resource evidence) and its schema-preserving dependency-security maintenance release v0.3.1 (`b2fa023` native/recovery qualification) remain unchanged; SQL stays default and patched AGE72707aa opt-in. See [STATUS](STATUS.md) and [EVALUATION](EVALUATION.md).
 - Scope: An independent OSS Agent Memory Service with PostgreSQL as its sole application persistence platform
 - Starting point: The conversation titled “LLM Agent Memory Implementation Explanation.” This is not a reproduction of any existing product's internal implementation.
 
@@ -117,6 +117,13 @@ reference benchmark remains a deliverable, without a model-quality pass score.
 The old dataset-level Recall@20 ≥ 90% / vector-baseline and nDCG/MRR
 non-regression targets likewise become reference results, not universal model
 quality guarantees. Search implementation conformance remains mandatory.
+**Product evaluation addition, 2026-09-25:** the requested fixed-model,
+real-agent memory pilot now evaluates retention/forgetting, retrieval and
+downstream answers separately from these infrastructure gates. It uses
+user-selectable Copilot generation with independent synthetic oracles and
+retains failures; it neither reinstates the removed numerical thresholds nor
+turns one pilot into general model-quality or production certification.
+See [the versioned pilot contract](EVALUATION.md#fixed-model-copilot-agent-memory-pilot-2026-09-25).
 Sections 17–18 supersede older milestone/quality-gate prose in historical evidence
 and ADRs. Authorization, deterministic correctness, recovery and resource-limit
 requirements are not relaxed.
@@ -863,9 +870,103 @@ good model benchmark to bypass failed safety gates.
 | M2 / core MVP v0.1 | Reliable core API/SDK/MCP/hook, declared generation/embedding interfaces, hybrid retrieval, non-destructive compaction, isolated logical restore | Section 18 core contract/resource gates; complete supported-history restore and call-accounting reconciliation; one reference benchmark with no semantic pass score | Complete as v0.1.0 within the limits below |
 | M3 / graph MVP v0.2 | Patched AGE72707aa opt-in, bounded temporal traversal, verified generations and canonical-only rebuild | Frozen4204892 native/resource qualification and v0.2.0 source handoff complete within declared limits | Complete |
 | M4 / integration pilot v0.3 | One agent/harness integration, optional postgresem adapter, external-source revocation/freshness; optional rerank adapter only for a declared integration need | Versioned schemas, delegated identity, explicit restore/refresh, source deletion and partial-failure propagation; no unconditional side-effect replay | Complete as v0.3.0 (security patch v0.3.1) within the explicit-retention pilot below |
-| M5 / production candidate | Capacity/HA/PITR, operational monitoring, upgrades, embedding-space migration and backup retention | Declared load/RPO/RTO/retention verified, compatibility and rollback/roll-forward contracts; model migration preserves identity/isolation, not a model-quality competition | After pilot |
+| M5 / production candidate | Capacity/HA/PITR, operational monitoring, upgrades, embedding-space migration and backup retention | Declared load/RPO/RTO/retention verified, compatibility and rollback/roll-forward contracts; model migration preserves identity/isolation, not a model-quality competition | In progress; foundations below are not production acceptance |
 
 M2 is not the final version satisfying the graph requirement. Clearly distinguish the early usable core MVP from the M3 graph MVP containing the requested AGE/SQL/PGQ functionality. Stable SQL/PGQ adoption depends on PostgreSQL's public release status and measurements; it must not delay completion of M3's AGE path.
+
+### M5 foundations and remaining production gates
+
+The first independent work streams are a read-only operator snapshot and a
+physical WAL recovery lab. `operations-status` uses an administrator-only
+read-only repeatable-read snapshot, exact metadata aggregates and one database
+clock without taking the tenant admission barrier. It does not expose payloads,
+modify state, persist metrics, certify graph serving or authorize recovery.
+
+The PITR harness creates a real physical basebackup, archives WAL, destroys its
+owned primary and restores to a named point while remaining paused/read-only.
+Its positive historical match and negative latest-source comparison are both
+required. Operational snapshots are exercised on that real paused standby.
+Reports retain `restore_authorized:false` and `production_qualified:false`;
+elapsed drill time is not an RTO promise. All physical files are private
+operational copies, not application indexes or public release artifacts.
+
+`replication-status` adds non-atomic, non-authorizing local replication facts.
+The subsequent owned HA lab verifies the actual writer's `remote_apply` policy,
+a short replay-pause wait, rejection before fencing, explicit promotion after
+primary destruction, and preservation of acknowledged fixture/effect state.
+The promoted node is degraded and never generally serving-authorized.
+This quiescent same-host exercise does not qualify network partitions, rejoin,
+independent storage or synchronous COMMIT timeout/cancellation. PostgreSQL can
+warn after local commit when synchronous waiting is canceled; application-wide
+outcome handling must be qualified separately before any production loss bound.
+
+The next increment adds shared write-transaction COMMIT guards: canceled
+synchronous waits and lost acknowledgements return `commit_outcome_unknown`,
+not success or rollback. Native mutations and administrator commands preserve
+uncertainty; workers stop for reconciliation without compensating writes or
+automatic retries. Local receipt/replay is not proof of remote durability.
+This is application-level handling, not closure of the production HA gate.
+Guarded outer COMMIT acknowledgement now has a separate fixed five-second
+application budget, independent of server cancel delivery. Expiry remains
+unknown and never authorizes automatic retry. Transaction bodies and end-to-end
+requests retain separate limits; this does not establish a production RPO/RTO
+or prove backend termination, rollback or replication.
+Migration 022 removes repeated deferred history/evidence/target scans exposed
+by that deadline at 1,000 revisions. It preserves invoker RLS and integrity
+checks inside the unchanged COMMIT budget. Schema-22 components and rebuilt
+graph artifacts are required; historical M4 qualification is not relabeled.
+Native `/v1/` work now shares a 30-second application deadline, with the final
+second reserved for errors. Owned connections close before task cancellation,
+and COMMIT-time expiry remains non-retryable uncertainty. This bounds application
+handling, not backend lifetime or end-to-end network latency.
+The v2 owned HA rehearsal observes the five-second guarded COMMIT expiry while
+replay is paused, then resumes and reconciles exact replica state read-only
+before the existing fence/promotion sequence. The uncertain operation remains
+distinct from acknowledged writes; no retry or effect execution occurs.
+This is catch-up before fencing, not partition/rejoin or production loss qualification.
+The v3 owned lab adds fresh asynchronous replacement from a manifest-verified
+backup of the promoted timeline, read-only exact state and streaming-WAL
+verification, and a final original-primary fence recheck. No old directory,
+partitioned-primary rejoin, synchronous-policy renewal or service restart is authorized.
+The separate v4 lab phase explicitly renews the owned synchronous policy after
+replacement/fence prechecks and measures one guarded restricted-writer COMMIT
+waiting for replacement replay. Exact state, unchanged original uncertainty and
+another host fence check are required; this never authorizes production serving.
+The v5 lab adds scoped replication-role HBA rejection and exact sender disconnect,
+a guarded unknown COMMIT before admission restoration, and read-only exact-state
+reconciliation afterward. It neither retries the write nor qualifies arbitrary
+network partitions, blackholes, primary rejoin or production restart.
+
+The production gate still requires declared host/storage failure domains,
+load and RPO/RTO objectives; HA/partition fencing and failover drills; alert and
+metrics retention; compatibility/upgrade rehearsal; embedding-space migration
+with identity/isolation/coverage checks; and enforceable backup/WAL retention.
+The same-host SQL lab cannot substitute for those requirements or qualify AGE
+physical recovery. No cloud deployment, paid provider call, automatic promotion,
+source grant renewal or service restart is implied.
+See [the operational contract](operations/README.md#m5-operational-foundations).
+
+### M5 implementation versus deployment acceptance
+
+Repository implementation and production acceptance are separate deliverables.
+The remaining operator work adds explicit embedding-space readiness checks and
+bounded monitoring export, and tightens the existing upgrade/PITR regressions.
+It does not create a new global model selector, automatic model backfill,
+backup-deletion service or failover controller.
+
+| Gate | Repository implementation | Evidence still required from the target deployment |
+|---|---|---|
+| COMMIT/request bounds and HA/PITR | Shared guards, cumulative HTTP deadlines, owned physical recovery/HA labs | Declared topology, independent failure domains, transport faults, admission/fencing, RPO/RTO |
+| Embedding-space migration | Existing explicit model registration/upload/query identity; read-only migration readiness | Chosen target model/provider, current coverage, application switch/reversal, approved cost and model evaluation |
+| Monitoring | Read-only snapshots and one-shot operator export | Collector/scheduler ownership, alert routing, freshness detection, history retention and incident response |
+| Upgrade | Transactional migration, exact ledger compatibility, rollback-on-failure, schema22 AGE guard/constraint checks | Target backup and matched old/new deployments, maintenance window, isolated rollback/roll-forward rehearsal |
+| Backup/WAL retention | Verified physical restore and contiguous required WAL preflight, latest-authority mismatch rejection | Storage backend/inventory, recovery window, expiration and legal-hold rules, independently protected current deletion/source authority |
+| Capacity | Bounded executable resource recipes and versioned historical measurements | Chosen workload, concurrency, host/storage profile and current-version acceptance measurements |
+
+No default retention period, production SLO, paid inference budget, deployment
+target or deletion authority is inferred from a request to finish implementation.
+Without these inputs the M5 production-candidate gate remains open; local tests,
+metadata snapshots and a successful historical restore cannot certify it.
 
 ### M4 explicit-retention pilot acceptance
 

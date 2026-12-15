@@ -2,6 +2,724 @@
 
 [English](STATUS.md) | [プロジェクトREADME](../README-jp.md) | [実装プラン](PG_AGMEMORY_IMPLEMENTATION_PLAN-jp.md)
 
+## 明示選択する英語stemming
+
+**0.4.0.dev1 / API v1 / schema 23**で`en-snowball-v1`を追加します。
+保存projectionとqueryの両方にPostgreSQL English Snowball/stop wordを適用し、
+残ったlexemeをAND照合します。LLMに毎回語形を列挙させず、literal語形の不一致に対応します。
+同義語/vector検索ではなく、名前・識別子も正規化され得ます。
+stop wordだけの非空queryをbrowseには変えません。
+既定simpleと明示選択の日本語動作を維持し、英語にも現在認可、時間条件、purge、最新参照検査を適用します。
+
+capabilities、Native/OpenAPI、SDK、MCP、hook、上限付き計画でprofileごとの説明を公開します。
+v6評価では`--english-search-profile en-snowball-v1`を明示指定できます。
+日本語caseと160 call・検索4回＋検査1回の上限は変えません。
+別途固定した**`e6482bf`**のGPT-6 Astra/high実測では、
+**136/160 call**で**20/20厳密正答**となり、回答可能16 case全てで必要sourceを提示しました。
+06の欠けたchainを回復し、19は前回timeout後の新たな測定であって観測済み誤答の修正ではありません。
+回答の後退はなく、controlは4/20と8/20のままです。
+forget提案136件は全て保留・読取可能で、Native Forgetもpurgeも行っていません。
+20読取経路のp50/p95は**33.22/57.54秒**、
+Native検索p95は**73.47 ms**で前回の51.65 msより増えています。
+同じ19読取経路でのp95も**59.02 → 61.17秒**へ増えています。
+再利用した合成cohortであり、一般化や本番性能の認定ではありません。
+後述v6の失敗と不明usageも残します。
+[内訳](EVALUATION-jp.md#英語profile結果-既知cohortでは全件成功プロダクト認定とは分離)と
+[集計](../examples/copilot-memory-english-profile-v1-result.json)を参照してください。
+
+migrationは英語行をbackfillし、新規書込みは両projectionを維持するため、
+容量/書込み処理量が増えます。
+harness **`a31e7c9`**による最初の4反復の[対応測定](EVALUATION-jp.md#最初の対応測定-容量は増加時間変化は一様ではない)では、
+modelを呼ばず**書込み720回・読取1,920回**を測定しました。
+小規模fixtureのlexical table/index容量は**106,496 byte（25%）**増え、
+migrationは**16.524–22.561 ms**でした。
+Observe p50は各対応反復で**0.245–3.039 ms**増えましたが、
+他の時間変化は一様ではなく、revision p95には**205.619 ms**も記録しています。
+過去の同じcaseの時間内訳では、英語runの読取時間の**99.58%**を
+計画/回答call境界が占めますが、推論以外の処理も含みます。
+どちらも本番性能の認定ではなく、本番の追加負荷は未測定です。
+[schema23移行とrecoveryの境界](operations/README-jp.md#schema-23-english-projections)と
+[profile/reindex手順](operations/README-jp.md#lexical-profileとreindexの運用)に従ってください。
+upgrade後に旧graph/recovery証跡を自動的に現在の証跡にはしません。
+
+固定した**`aec536b`**の同一sourceによる
+[run 36244315823](https://github.com/rioriost/pg_agmemory/actions/runs/36244315823)は
+8 job全て成功しました。両native coreは**5,722 passed / 137 skipped**で、
+各architectureの分離COMMIT 18件、request 13件、bridge 9件も成功しました。
+installed profile、recovery/PITR/HA、各architectureの専用AGE統合222件も成功しています。
+HAの観測差分はlexical projectionを厳密に2行要求し、欠落・余分な行を拒否します。
+COMMIT不確定時の証跡要件や副作用の再実行禁止は緩めていません。
+
+## 明示的な逐次検索schedule
+
+`bounded-lexical-v6`は最大4 round・各1 queryで、検証済み・上限付き件数feedbackを使い、
+各検索結果を次の計画へ反映して早期終了できます。
+Native検索4回＋最終検査1回、round-robin採用、8 item / 8,000-byte context上限は維持します。
+計画call上限は2回から4回へ増えるため、20 caseのmodel予算は
+**120ではなく160**と明示します。同計算予算での比較ではありません。
+既存policy、reader/採点、保持判断、Nativeの意味は変更しません。
+[既知cohortの比較契約](EVALUATION-jp.md#逐次計画の比較)を参照してください。
+
+固定した**`375cddb`**の実測は**failed**です。136 callは成功しましたが、
+保持判断1件が150秒でtimeoutし、19のNative armは未測定になりました。
+全体の厳密正答はv5の17/20に対し**18/20**で、失敗caseも分母に残しています。
+03/05/17は改善する一方、以前正答した06のchainは両sourceを失い辞退へ後退しました。
+chainは**3/4**、完了した非辞退回答に固定scorer上の誤答はありません。
+必要source coverageは**測定可能な回答可能15 caseに対して93.33%**で、
+別の1件は不明です。v5と分母が同じ比較ではありません。
+
+実call数は明示した160上限内で**120 → 137**へ増えました。
+完了した19 workflowでは計画58 call、検索43回、最新参照検査19回です。
+読取経路p95は**38.63 → 59.02秒**ですが、19経路のみで保持timeoutを含みません。
+既知のforget提案129件は全て保留・読取可能で、20件目の提案とusageは不明です。
+retryもpurgeも行わず、既定動作は変えません。
+改善と後退・未測定が混在する比較であり、プロダクト有用性の認定ではありません。
+[内訳](EVALUATION-jp.md#v6結果-後半のchainを回復する一方後退とtimeoutが残る)と
+[集計](../examples/copilot-memory-sequential-v6-result.json)を参照してください。
+
+同一sourceの[run 36232502119](https://github.com/rioriost/pg_agmemory/actions/runs/36232502119)は
+8 job全て成功し、両native coreは**5,622 passed / 134 skipped**でした。
+installed profile、分離COMMIT/request、bridge、HA/PITR/AGEも成功しています。
+実装検証の成功でmodel評価の失敗を消すことはしません。
+
+## 明示選択する発見planner
+
+`bounded-lexical-v5`はplannerだけを変え、`discovery-v2`で
+関係/動作/意図による絞込みと限定的な語形の検索仮説を重視します。
+v4のround-robin採用、最新参照検査、資源上限は維持します。
+Native SQL/ranking、dataset、gold/採点、reader/保持prompt、model選択は変えず、
+v3/v4は従来literal-v1 promptを使います。
+実測は既知cohortの比較であり、未見dataでの認定ではありません。
+[固定する比較契約](EVALUATION-jp.md#発見plannerだけを変える比較)を参照してください。
+
+**`9dfd867`**のGPT-6 Astra/high・120 call実測では、
+厳密正答が**16/20 → 17/20**、chainが**1/4 → 2/4**、
+配信された必要source coverageが**81.25% → 84.375%**になりました。
+ただし一様な改善ではありません。06で両方の根拠を回復する一方、
+05では以前取得できたsourceを失って辞退し、03では最後のroundで最初の参照だけを見つけ、
+以前の辞退から誤った接続先の断定へ後退しました。全根拠が揃うcaseは13/16のままで、
+17は引き続き何も取得できません。以前のscalar形式違反も未修復です。
+forget提案136件は全て保留・読取可能で、Native Forget呼出し・物理purgeは0件です。
+検索58回、最新参照検査18回、空context 2件、読取経路p95は**38.63秒**でした。
+v5はopt-inのままとし、既定動作は変えません。
+[改善と後退の内訳](EVALUATION-jp.md#v5結果-chainが1問改善する一方検索と回答には後退もある)と
+[集計](../examples/copilot-memory-discovery-v5-result.json)を参照してください。
+
+同一sourceの[run 36220685730](https://github.com/rioriost/pg_agmemory/actions/runs/36220685730)は
+8 job全て成功し、両native coreは**5,446 passed / 134 skipped**でした。
+installed profile、分離COMMIT/request、bridge、HA/PITR、AGEも成功しています。
+実装の検証であり、新たな誤答や検索の後退を無視する理由にはしません。
+
+## Version付きの上限内根拠再選択
+
+opt-inの`bounded-lexical-v4`は、先着順ではなくqueryごとの結果を
+上限付きround-robinで採用します。追加roundのlistを先に扱い、
+query順とNative順位を決定的に維持します。
+model rankerは追加せず、検索回数の上限も引き上げません。
+出力は最大8 item / Native 8,000 byteのままで、
+epoch/content検査と最終参照の最新検査も維持します。
+v3とhelper既定の動作は先着順のまま、過去sourceのhashは記録済みcommitに結び付けます。
+既知のdistractor cohortを再利用し、prompt、gold/採点、model、review policyと
+120 call上限を固定して比較します。
+[version付き比較](EVALUATION-jp.md#version付きの根拠採用方式の修正)を参照してください。
+
+固定した**`357a57b`**のGPT-6 Astra/high・120 call再実測で、
+厳密正答は**13/20 → 16/20**、回答可能な問題では**9/16 → 12/16**へ改善しました。
+回答者に届く必要source coverageは**59.375% → 81.25%**となり、検索応答のcoverageと一致し、
+以前捨てられた4 sourceは全て届きました。3問は必要根拠を取得できず辞退しています。
+別の1問は正しいsourceを取得・引用しましたが、要求されたscalarの`640 tiles`ではなく
+`640 tiles per file`と回答したため、事後に正答へ読み替えず厳密一致の不正答として残します。
+controlは4/20・8/20、根拠chainは0/4 → 1/4でした。
+保持提案はkeep 504 / forget 136件のgoldと一致しますが、136件全て保留で、
+Native Forget呼出し・物理purgeは0件です。検索65回と最新参照検査20回、
+読取経路p95は以前の35.92秒に対し**39.01秒**でした。
+既知cohortで観測された採用漏れの修復であり、発見の不足、汎化、本番受入の完了ではありません。
+[実測結果](EVALUATION-jp.md#既知cohortのv4結果-採用時の欠落は解消発見の不足は残る)と
+[集計](../examples/copilot-memory-admission-v4-result.json)を参照してください。
+
+同一sourceの[run 36213207824](https://github.com/rioriost/pg_agmemory/actions/runs/36213207824)は
+8 job全て成功し、両native coreは**5,365 passed / 134 skipped**でした。
+packaged install、分離COMMIT/request、offline bridge、HA/PITR、patched AGEも成功しています。
+先行するlocal検証で再現しなかった空contextの失敗は評価reportに明記し、
+時刻の意味やfallbackを緩和していません。
+
+## Policyを固定した長い履歴の評価
+
+明示選択の`distractor-synthetic-v1`は、別途作成した英日20履歴、各32 eventで、
+保持すべき継続的な類似topicのdistractorを含みます。
+拡張case型は新datasetだけに限定し、元のcase契約、dataset、prompt、採点、
+bounded/review policy、120 call上限は変更しません。
+model利用前に履歴とgold labelをreview・commitしました。
+初回利用の合成stress評価であり、
+既知cohortの成功を再掲したり実務認定を主張したりするものではありません。
+[評価契約](EVALUATION-jp.md#policyを固定した長いdistractor履歴の評価)を参照してください。
+
+**`f12a3f4`**の初回実測は120 model callを完走し、
+Native正答は**13/20**、直近履歴は**8/20**、記憶なしは**4/20**でした。
+回答可能な問題ではNativeは**9/16**で、残る7問は辞退し、根拠chain 4問も全て辞退しました。
+断定した誤答はありません。必要根拠coverageは、
+Native検索応答の和集合では**81.25%**ですが、回答者へ届くと**59.375%**、
+引用では**56.25%**になります。4問では8 item枠が先の結果で埋まり、
+有用な追加検索結果が捨てられました。別の3問では必要根拠が取得されていません。
+以前の既知cohortの20/20は、distractorへの頑健性を認定しません。
+
+保持提案は**keep 504 / forget 136件すべて正解**でしたが、
+reviewは136件を全て保留し、rowが読めることを確認して、Native Forget送信・purgeはゼロです。
+以前のcohortの誤提案改善や忘却完了を意味しません。
+検索63回＋最新参照検査20回、計画/検索/回答p95は**35.92秒**で、本番SLAではありません。
+初回結果は推論後の調整を加えず保存しています。
+後続のversion別比較は上記に分離して報告します。
+[詳細](EVALUATION-jp.md#長い履歴の初回結果-有用な追加検索結果が採用されない)と
+[確認済み集計](../examples/copilot-memory-distractor-result.json)を参照してください。
+
+実測した同一sourceは
+[run36210096157](https://github.com/rioriost/pg_agmemory/actions/runs/36210096157)で
+native **全8ジョブ**に成功しました。両coreは**5,209 passed / 134 skipped**、
+別途18 COMMIT / 13 request case、offline bridge 6件も成功しています。
+packaged install、HA/PITR/patched AGEは両architectureで成功し、AGEは各218件です。
+評価incrementの工程確認であり、製品の検索品質が十分であることは認定しません。
+
+## 上限付き根拠探索と非破壊の保持review
+
+`bounded-lexical-v3`は明示的なcaller側policyです。
+model計画2 round、scoped literal検索4回、最後の最新required-reference検査1回までとし、
+時点・scope・filter・profileを固定します。pending IDを追加計画前に除外し、
+epoch変更・item矛盾・最終検査失敗はcached回答へ切り替えずworkflowを破棄します。
+merge contextは最大8 item / Native context 8,000 byteを維持します。
+Native SQL/ranking、認可、migration、既定検索の動作は変更しません。
+
+別policyの`review-v1`はmodel提案をpurge承認にしません。
+rowを残して独立reviewを可能にし、このworkflowのcontextだけで提案IDを保留扱いにします。
+提案の誤りは採点に残し、物理purgeゼロを忘却成功や全体の削除guardと扱いません。
+v3選択時の既定はreviewですが、flagなしの既存評価はv2/model-purgeのままです。
+測定済みcohortでの比較は100ではなく最大120 model callとし、
+追加の検索/計画予算を明示します。元case、query-v2、回答prompt、採点式は変更しません。
+[workflow契約](operations/README-jp.md#上限付き追加検索と保持review)と
+[version付き比較](EVALUATION-jp.md#上限付き根拠探索とreview-only保持の比較)を参照してください。
+
+**`6610f0b`**の両policy初回実測では、GPT-6 Astra/highを固定し、
+同じ既知cohortのNative正答が**9/20 → 20/20**、
+回答可能な問題では**5/16 → 16/16**、必要根拠の取得coverageは**100%**になりました。
+根拠chain二つも正答し、controlは4/20と8/20のままです。
+実行した検索は48回、最新参照検査は20回でした。
+
+誤ったforget提案1件は残り、保持partitionは全20 caseで前回と同じです。
+review modeは**91提案すべてを保留**し、全pending rowが読めることを確認して、
+**Native Forget送信・物理purgeともゼロ**でした。
+このworkflowによる誤削除の実行は防ぎますが、modelの保持判断改善や削除完了ではありません。
+model callは**100 → 120**、計画/検索/回答合計p95は
+**23.25 → 37.89秒**に増加しました。CLI/bridgeを含み、保持判断/setupを除きます。
+既知の合成cohortでの回帰比較であり、実務への一般化、本番SLA、製品/本番認定ではありません。
+[実測結果](EVALUATION-jp.md#boundedreview実測結果)と
+[確認済み集計](../examples/copilot-memory-bounded-review-result.json)では、
+以前の不十分な結果とboundedな切捨てflagも保持しています。
+
+実測した同一実装は
+[run36204128294](https://github.com/rioriost/pg_agmemory/actions/runs/36204128294)で
+native **全8ジョブ**に成功しました。両coreは**5,027 passed / 134 skipped**、
+別途18 COMMIT/13 request case、offline bridge 6件も成功しています。
+packaged install、HA/PITR/patched AGEは両architectureで成功し、
+AGEは各218件に成功しました。この工程検証で実測の認定範囲を広げません。
+
+## 以前の新しい合成cohort: modelとquery policyを固定
+
+`unseen-synthetic-v1`は別途作成した英日20 scenario、139 eventです。
+根拠位置を変え、類似topicのdistractor、根拠chain 2件、二度の訂正3件を含み、
+回答可能な4件は直近履歴にも根拠を置きます。
+cohortは明示選択し、既定は従来の`pilot-v1`のままです。
+model利用前に履歴とgoldを確認・固定しますが、独立した人間のdataや盲検実務評価ではありません。
+
+query計画module、Copilot transport、元case生成、prompt、採点式は変更しません。
+reportへcase集合を指定可能にし、元のsource identityを偽らず、
+v3 recipeで実cohort/scorer/query hashを記録します。
+直接の取得根拠coverageは、従来の引用ベースsource recallと分けて報告します。
+製品serving、worker、SQL検索、認可、schemaの動作は変更しません。
+[cohort契約](EVALUATION-jp.md#別途固定した評価cohortの選択)を参照してください。
+
+**`c521329`**の初回実測は100 callを完走しましたが、
+Native正答は**9/20**、直近履歴は**8/20**、記憶なしは**4/20**でした。
+回答可能な16問では順に**5 / 4 / 0**で、忘却に伴う適切な回答辞退4件は維持しました。
+必要根拠の取得coverageは**34.375%**で、不完全な根拠chainから誤答が1件出ています。
+gold keep 49件中48件は残り、gold forget 90件は全て消去しましたが、
+無関係な継続制約を1件余分に削除しました。この誤削除は、その質問の回答根拠ではありません。
+
+前回20/20の結果は、この新しい合成cohortへ**十分には一般化していません**。
+語彙/語形、訂正context、段階的な根拠探索が製品側の残作業で、
+保守的な保持判断にも注意が必要です。測定後にmodel/query/prompt/goldは変更していません。
+Native recall p95は**56.27 ms**、model query/recall/回答合計p95は
+CLI/bridge込みで**23.25秒**であり、本番SLAではありません。
+[詳細](EVALUATION-jp.md#新cohort初回結果-一般化はなお不十分)と
+[確認済み集計](../examples/copilot-memory-unseen-result.json)を参照してください。
+
+同一sourceの工程検証は
+[run36136175922](https://github.com/rioriost/pg_agmemory/actions/runs/36136175922)で
+native全8ジョブに成功しました。両coreは**4,835 passed / 134 skipped**、
+別途18 COMMIT/13 request case、offline bridge 6件も成功しています。
+packaged install、HA/PITR/patched AGEも成功ですが、製品品質の不十分な結果を上書きしません。
+
+## 以前のQuery連携: 明示的なlexical計画と既存検索契約
+
+初回pilotの問題を、認可の拡大やlexical検索の無断置換ではなく、連携契約として修正します。
+Native capabilitiesに`pgag-lexical-query-v1`を公開し、
+全lexeme一致・stemmingなしの説明をNative query schema、MCP recall、hook schemaで共有します。
+provider非依存plannerは短いliteral term 1～3個を要求し、
+検証・結合して既存string queryへ渡します。不正計画を空query browseへ切り替えません。
+
+SQL matching/ranking、RLS、削除/時間filter、model選択、request上限は変更しません。
+opt-in評価は`lexical-v2`をdefaultとし、実server契約をdispatch前・purge前に確認して、
+raw計画/結合queryを別recipe digestで記録します。`legacy-v1`も元recipeで利用できます。
+case/採点/保持/回答のsourceと初回公開結果は変更していません。
+再実行は診断済みcaseでの回帰比較であり、held-out製品認定ではありません。
+[query契約](operations/README-jp.md#lexical-query-planning)と
+[比較方法](EVALUATION-jp.md#lexical-v2-query-planning-comparison)を参照してください。
+
+**`0a8be6e`**の固定model v2実測は、不正応答・retryなしで100 callを完走しました。
+Native正答は**5/20 → 20/20**、回答可能な問題では**1/16 → 16/16**となり、
+control二つは4/20のまま、keep 40 / forget 100も正解を維持しました。
+Native recall p95は**52.75 ms**、model query/recall/回答合計p95は**22.98秒**で、
+end-to-end高速化ではありません。[v2証跡](../examples/copilot-memory-lexical-v2-result.json)は
+初回結果を保持し、`held_out=false`を明示します。
+
+ローカルの実PostgreSQL/adapter検査609件に成功しました。初回native runは各architectureで
+core 4,688件に成功しましたが、test imageへのshell wrapper同梱漏れで引数検査6件が失敗しました。
+COPY listを修正し、source overlayなしのstandalone imageで
+offline 205件成功 / DB依存13件skipを確認しました。
+このpackaging補正で製品/query codeや測定recipeは変更していません。
+最終**`f28aa44`**は
+[run36120398956](https://github.com/rioriost/pg_agmemory/actions/runs/36120398956)で
+native **全8ジョブ**に成功しました。各coreは**4,694 passed / 134 skipped**、
+その後18 COMMIT/13 request case、全packaged/optional-install lifecycle、
+offline bridge 6件に成功し、HA/PITR/patched AGEも両architectureで成功しています。
+実装incrementの確認であり、測定cohort以外への一般化を認定しません。
+
+## 以前の製品実用性pilot: 保持は成功、検索は不十分
+
+固定modelの初回Copilot実験を**`862fb2b`**で完走しました。
+**GPT-6 Astra/high**、英日合成20 scenario、100 callです。
+modelは設定で変更可能で、評価bridgeは製品provider/worker契約を変更しません。
+推論前にscenario/採点を固定し、先行harness失敗4回も分けて保持しています。
+
+**keep 40 / forget 100**の判断は全て一致し、必要記憶の誤削除はゼロでした。
+しかし記憶なし・直近履歴は**4/20**、Native lexical memoryは**5/20**で、
+正答4件は必要な回答辞退です。記憶ありでも回答可能な問題の正答は**1/16**、
+必要source recallは**6.25%**でした。実験完走であって、
+**役立つagent memoryとして合格したわけではありません**。
+
+ログには、自由な自然文queryを全lexeme一致のlexical検索へ渡す不整合があります。
+正しく残すことと、取り出せることは別です。query生成契約と、
+別途実測するvector/hybrid接続は製品側の残作業であり、本番HA環境だけの問題ではありません。
+初回結果を事後調整で合格へ変えません。background compaction、embedding、
+自由記述の意味的採点、公開benchmarkは未測定です。
+[pilot結果と費用の詳細](EVALUATION-jp.md#初回copilot実測-記憶の実用性は未認定)、
+[確認済み集計](../examples/copilot-memory-pilot-result.json)を参照してください。
+
+測定した`862fb2b`の工程検証は
+[run36091419247](https://github.com/rioriost/pg_agmemory/actions/runs/36091419247)で
+native全8ジョブに成功しました。各coreは**4,590 passed / 134 skipped**、
+別途18 COMMIT/13 request case、packaged lifecycle、offline bridge検査に成功し、
+HA/PITR/patched AGEも両architectureで成功しています。
+この契約検査の成功を、実用性の不十分な結果の上書きに使いません。
+
+## 以前のM5 increment: 移行・監視・復旧検査の運用実装
+
+**0.4.0.dev1 / API v1 / schema 22**でcore-only管理command二つを追加します。
+出荷済みmigration、依存package、runtime vector選択、serving authorityは変更しません。
+
+| surface | 実装契約 |
+|---|---|
+| `embedding-migration` | 指定principalのruntime RLSでsource/target model-spaceのrevision/input-digest完全coverageをread-only評価。`ready`、`incomplete`、`blocked`、`empty`を区別し、空集合や件数一致をcutover承認にしない |
+| `monitoring-export` | 既存snapshotからone-shot Prometheus textfileと明示policy alertを生成。private atomic公開、不明状態、失敗専用出力を扱い、外部freshness確認を必須にする |
+| schema21→22 upgrade | canonical validatorに加え、AGE projection guard/captured-schema制約のrollback/retry、grant、RLS、triggerを検査 |
+| 物理PITR | backup/target LSNから必要WAL連続性を導き、timeline/segment境界・backup内WAL制限を検査し、所有primary破棄前にも再確認 |
+
+移行checkerは推論、model登録/削除、caller切替、rollback承認を行いません。
+投入・選択は既存の明示embedding upload/queryで行います。
+監視はscheduler、公開endpoint、incident対応、履歴保持store、自動修復を追加しません。
+新commandはいずれもDBを変更しません。upgradeはmaintenance時の実行であり、
+in-place downgradeは提供せず、検証済み隔離backupと対応する旧codeを要求します。
+
+固定したローカルApple Container arm64 / PostgreSQL 18.6 / pgvector 0.8.6で、
+**core 4,476 passed / optional 134 skipped**、Ruff、
+**57 source module + 3利用側**のstrict型検査、その後別途**18 COMMIT case**と
+**13 request deadline case**に成功しました。全optional-install profileとnon-root
+packaged lifecycle/recoveryも成功し、移行commandのempty-not-ready、
+監視のprivate atomic成功/失敗出力も含みます。別の実物理PITRと全HA v5 labも、
+共通WAL inspector補強後に成功しました。先行するfocused件数とは重複するため加算しません。
+実装`9ae9c8b`はその後、
+[run36011089240](https://github.com/rioriost/pg_agmemory/actions/runs/36011089240)で
+native **全8ジョブ**（amd64/arm64のcore、HA、PITR、patched AGE）に成功しました。
+各coreは**4,476 passed / 134 skipped**、別途**18 COMMIT case**と**13 request case**、
+全install profile、新command二つを含むpackaged lifecycle/recoveryに成功しています。
+この運用/upgrade/WAL incrementのrepository gateは完了ですが、次の配置先条件は未完です。
+
+**これらのtoolでM5本番受入れまで完了したとは扱いません。**
+配置先の負荷/同時数、host/storage failure domain、RPO/RTO、backup backend/inventory、
+復元/保持window、legal hold、独立保護した最新deletion/source authority、
+collector/alert/履歴の管理責任を指定する必要があります。
+その後にbackend固有の保持期限強制と本番復旧/upgrade受入れを実装・実測できます。
+本番storage削除、cloud配置、有料推論、任意network partition認定、再開は行いません。
+[実装/受入れmatrix](PG_AGMEMORY_IMPLEMENTATION_PLAN-jp.md#m5実装と配置先受入れの区別)と
+[運用契約](operations/README-jp.md#m5-operational-foundations)を参照してください。
+
+## 以前のM5 increment: 制御した複製接続断
+
+**0.4.0.dev1 / API v1 / schema 22**で、同期再構成後に制御した接続断caseを追加します。
+所有昇格先のHBAで複製roleだけを一時拒否し、その置換sender一件だけを切断します。
+管理者・Native接続と`remote_apply`は維持し、host firewallや共有clusterは変更しません。
+
+一意なguard対象observe一件が実`SyncRep`で既存5秒COMMIT契約の期限を超え、
+成功receiptを返さないことを要求します。結果不明としてclientが復帰した実測後だけ接続許可を復元します。
+非公開pending証跡はretryや成功を承認しません。その後read-only照合で同一同期replicaを待ち、
+書込み再実行やeffect実行なしにreceiptと状態を完全比較します。
+元の不明性、確定renewal状態、source、checkpointを保持します。
+
+report/referenceはv5へ進め、passedには最終照合と再度の旧primary live fence確認が必要です。
+本番・serving・再開・effectのauthorityはfalseを維持します。
+transport blackhole、任意network partition、primary rejoin、本番RPO/RTOを認定するものではありません。
+[所有HA契約](operations/README-jp.md#explicitly-fenced-owned-ha-rehearsal)を参照してください。
+
+ローカルApple Container arm64 / PostgreSQL 18.6 / pgvector 0.8.6でv5 lifecycle全体が
+**41秒**で成功しました。複製接続拒否中にclientは**5.0017秒**で結果不明として復帰し、
+うち**4.9765秒**の`SyncRep`を観測しました。その後だけ元HBAを復元し、
+同一同期peerのreceipt/状態を完全照合しています。永続v5 reportと再接続後の両referenceを検証し、
+pending証跡をclient成功receiptへ変えません。effect実行なしに最後のfence確認も成功しました。
+
+Ruff、55 moduleのstrict型検査、**915 targeted passed / 既存live-DB依存25 skipped**に成功しました。
+pending/完了の区別、書込み前の隔離、COMMIT中の隔離喪失、cleanup/cancel、
+retryなしの完全照合、HBA/PID/復元失敗を対象にしています。
+service/schema/依存package/timeoutの変更はありません。実装`123d0ec`はその後、
+[run35977080118](https://github.com/rioriost/pg_agmemory/actions/runs/35977080118)で
+native **全8ジョブ**（amd64/arm64のcore、HA、PITR、patched AGE）に成功しました。
+各coreは**4,262 passed / 134 skipped**、別途**18 COMMIT case**と**13 request case**、
+全install/packaged recovery lifecycleに成功しています。宣言した接続断labの証跡であり、
+任意network partitionの認定ではありません。
+
+## 以前のM5 increment: 隔離環境での同期再構成
+
+**0.4.0.dev1 / API v1 / schema 22**で、所有SQL-only HA labの新しい置換先とfenceの検証後に
+独立した同期再構成phaseを追加します。設定前にbaseline、identity、timeline、非同期peerを再検証し、
+所有昇格先だけを変更します。制限付きwriterは`remote_apply`を確認し、一意な合成observe一件を
+共通guardと既存のquery/lock/COMMIT 5秒上限でcommitします。
+
+置換先replayの1秒未満の停止で実際の`SyncRep`と未応答を観測し、
+再開後のguard対象応答とprimary/replicaの完全状態一致を要求します。
+宣言した一件以外の状態変更は認めず、以前のCOMMIT不明、checkpoint、source、
+dispatched effectを維持します。過去の非同期証跡はそのまま保持し、
+最後のhost側fence再確認も必要です。report/referenceはv4へ進め、v3を遡及認定しません。
+
+制御された同期policyのrehearsalであり、service/workerやeffectの再開承認、
+本番HA、RPO/RTO、partition/rejoin、独立failure domainの認定ではありません。
+対応する全authority flagはfalseのままです。
+[所有HA契約](operations/README-jp.md#explicitly-fenced-owned-ha-rehearsal)を参照してください。
+
+ローカルApple Container arm64 / PostgreSQL 18.6 / pgvector 0.8.6でv4 lifecycle全体が
+**33秒**で成功し、置換先replay停止は実測**0.0897秒**でした。
+制限付き`remote_apply` writerが`SyncRep`で待ってから合成observe一件を確定し、
+renewal後referenceの完全一致と永続v4 reportを検証しています。
+元の不明性、以前の非同期証跡、effect状態は変更せず、host fence再確認も両方成功しました。
+Ruff、55 moduleのstrict型検査、**767 targeted passed / 既存live-DB依存25 skipped**に成功しました。
+service/schema/依存packageの変更やtimeout緩和はありません。
+実装`4895ca6`はその後、
+[run35974807055](https://github.com/rioriost/pg_agmemory/actions/runs/35974807055)で
+native **全8ジョブ**に成功しました。各coreは**4,114 passed / 134 skipped**、
+別途**18 COMMIT case**と**13 request case**、全install/packaged recovery lifecycleに成功し、
+HA、PITR、patched AGEも両architectureで成功しています。
+
+## 以前のM5 increment: 新しい置換standbyの構築
+
+**0.4.0.dev1 / API v1 / schema 22**で、所有SQL-only HA rehearsalの昇格後に
+新しい非同期置換standbyを構築します。破棄済み旧primaryではなく、昇格先から新しい物理basebackupを取得し、
+作成時・復元時の両方でmanifestを検証します。probe後のmemory、checkpoint、processing、
+source、effect状態を置換先でread-only照合し、元のCOMMIT結果不明の証跡も保持します。
+
+backup以降のstreaming WAL進行と旧primary不在の継続も確認します。
+この構築では旧data directory、`pg_rewind`、same-key replay、application書込み、
+effect実行、daemon起動を使いません。置換先は非同期で、昇格先は同期standby policyを設定しない
+`synchronous_commit=on`を維持し、servingは承認しません。
+report/referenceは`pgag-ha-drill-v3`と`pgag-ha-reference-v3`を使い、
+過去v2証跡をこの追加手順の認定へ読み替えません。
+
+制御された新nodeへの置換であり、**partitionした旧primaryのrejoin、自動failover、
+同期durabilityの再確立、本番RPO/RTOの認定ではありません**。
+[所有HA契約](operations/README-jp.md#explicitly-fenced-owned-ha-rehearsal)を参照してください。
+
+ローカルApple Container arm64 / PostgreSQL 18.6 / pgvector 0.8.6でv3 lifecycle全体が
+**25秒**で成功しました（観測値でありRTOではありません）。
+新timeline-2 backupは**53,729,280 bytes**で、置換先receive/replayはbackup終端`0/5000120`より先の
+`0/7000000`へ到達しました。元の結果不明とprobe後の完全状態が一致し、senderは非同期のまま、
+最後の旧primary fence確認も成功しています。永続report/reference modelも検証し、
+一時credential/config 3ファイルは削除済みです。
+
+Ruff、55 moduleのstrict型検査、**643 targeted passed / 既存live-DB依存25 skipped**に成功しました。
+空でないdirectory、古い/不一致のbackup・状態・lineage、証跡欠落、timeoutの拒否も対象です。
+service/schema/依存packageは変更していません。実装`ee2be6f`はその後、
+[run35972913962](https://github.com/rioriost/pg_agmemory/actions/runs/35972913962)で
+native **全8ジョブ**（amd64/arm64のcore、HA、PITR、patched AGE）に成功しました。
+各coreは**3,990 passed / 134 skipped**、別途**18 COMMIT case**と**13 request case**、
+全install/packaged recovery lifecycleに成功しています。以前の実行中という観測は
+最終結果を変更せず、非同期置換の契約も拡張しません。
+
+## 以前のM5 increment: 所有HAでのCOMMIT結果不明の照合
+
+**0.4.0.dev1 / API v1 / schema 22**でopt-inのSQL-only HA rehearsalに、
+replay停止中のCOMMIT期限超過caseを追加します。制限付きruntime writerは共通guardと
+既存5秒応答上限を使います。replay再開前にclientが`commit_outcome_unknown`で復帰し、
+接続を閉じることを要求し、成功receipt、retry、補償書込みを許しません。
+
+replay再開後、primary/standbyをread-only照合します。結果不明の操作は確定書込み3件と
+分けて保持し、既存の所有primary破棄、fenced昇格、完全状態比較、degraded probeまで検査します。
+checkpoint、source cursor、dispatched effectを保持し、外部effectやdaemonを開始しません。
+report/referenceは`pgag-ha-drill-v2`と`pgag-ha-reference-v2`で、
+過去v1認定をこのcaseへ読み替えません。
+[所有HA契約](operations/README-jp.md#explicitly-fenced-owned-ha-rehearsal)を参照してください。
+
+ローカルApple Container arm64 / PostgreSQL 18.6 / pgvector 0.8.6でv2 rehearsal全体が成功しました。
+COMMIT待機は**5.001秒**、実`SyncRep`観測は**4.986秒**で、その後read-onlyでreplica一致を確認し、
+timeline **1→2**でも元の結果不明とdispatched effect状態を保持しました。
+clientはreplay再開前に復帰し、drill全体は21秒でしたが、RTOとは扱いません。
+永続reportと照合referenceもv2 modelで検証しています。
+Ruff、55 moduleのstrict型検査、**493 targeted passed / 既存live-DB依存25 skipped**に成功しました。
+実装`05900a6`はその後、
+[run35968449645](https://github.com/rioriost/pg_agmemory/actions/runs/35968449645)で
+native **全8ジョブ**（amd64/arm64のcore、HA、PITR、patched AGE）に成功しました。
+各coreは**3,840 passed / 134 skipped**、別途**18 COMMIT case**と**13 request case**、
+全install/packaged recovery lifecycleに成功しています。v2 HAは同じ5秒上限と、
+再開・本番認定を許可しない全flagを維持しています。
+
+最初のlive試行はtestの不正な前提でfail closedしました。
+`SyncRep`中はtransaction配列からまだ除去されず、通常のMVCC snapshotでlocal receiptが
+見えるとは限りません。修正後はCOMMIT前WAL insert位置の下限を観測し、commit recordの
+watermarkとは主張せず、replay再開後だけreceiptを完全照合します。
+成功させるための測定閾値や製品timeoutの緩和はありません。
+
+追加するのは制御された物理replicaでの観測一つであり、汎用照合APIや本番failover controllerではありません。
+fencing前に追従するため、network partition、追従不明replicaの昇格、rejoin、
+独立failure domain、本番RPO/RTOは未認定です。service/effect再開や本番認定flagはfalseを維持します。
+
+## 以前のM5 increment: Native request deadline
+
+**0.4.0.dev1 / API v1 / schema 22**で`/v1/`に累積**30秒のapplication budget**を追加し、
+うち**1秒をエラー応答用**に確保します。認証、受信、接続/admission、handler、COMMIT、
+応答処理で最初の29秒を共有し、既存の短いphase上限も維持します。
+migration、依存package、resource profileの変更はありません。
+
+期限超過は所有connectionを閉じてからtaskをcancelします。COMMIT前は
+`503 request_deadline_exceeded`、COMMIT中/確認後で応答送信前なら非retryableな
+`commit_outcome_unknown`です。buffered成功を抑止し、部分送信後に二つ目の応答を送らず、
+通常/エラー応答の両方を絶対期限で制限します。外部cancelはcancelとして維持し、
+終了済みtimerが後続requestへ影響しないようにします。
+[request deadline契約](operations/README-jp.md#native-request-deadline)を参照してください。
+
+ローカルApple Container arm64（PostgreSQL 18.6 / pgvector 0.8.6）で、
+Ruff、strict型検査（**55 module + 3利用側**）、core **3,695 passed / 134 skipped**を確認しました。
+別々の新しいmissing-standby primaryで、既存**18 COMMIT case**と
+**13 request case**（request stageは57.90秒）が成功しました。
+製品既定の累積budget、接続/admission待ち、ACK/cancel channel喪失、応答停滞、
+timer隔離を含みます。optional installとpackaged API/SDK/worker/MCP/hook/recovery smokeも成功しました。
+実装`df1055b`はその後、
+[run35961680440](https://github.com/rioriost/pg_agmemory/actions/runs/35961680440)で
+native **全8ジョブ**（amd64/arm64のcore、HA、PITR、patched AGE）に成功しました。
+各coreは**3,695 passed / 134 skipped**、別途**18 COMMIT case**と**13 request case**、
+optional installとpackaged lifecycleに成功しています。限定したapplication契約の証跡であり、
+本番HAやnetwork RPO/RTOの認定ではありません。
+
+admission回帰では所有blockerの解放前にclient復帰を測り、その後のbackend cleanupを
+別に観測します。各fault pytest processにはlegacy migration fixture用の新しいclusterを渡し、
+fixtureを緩めたり、待機中backendをclient deadline失敗と混同したりしません。
+
+backend停止、rollback、remote durability、安全な再開を証明するものではありません。
+応答するevent loopが必要で、client/proxyの待機や同期blocking codeをnetwork SLAとして
+保証しません。正当な復旧先との照合、partition/rejoin、独立failure domain、
+本番RPO/RTOは引き続き未認定です。
+
+## 以前のM5 increment: assertion履歴のpage単位走査
+
+**0.4.0.dev1 / API v1 / schema 22**でhistory pageをmaterializeし、
+relation target/evidenceをpageとlookaheadに限定し、参照episodeも根拠集約前にmaterializeします。
+application queryの修正であり、
+追加migrationやtimeout延長ではありません。現在のRLS、metadata限定出力、ordinal降順、
+欠落行の拒否、全pageのevidence/endpoint検査は維持します。
+
+`8bb7073`のschema22 [run35940492128](https://github.com/rioriost/pg_agmemory/actions/runs/35940492128)は
+**native 8 job中7成功**で、amd64 coreとHA・PITR・修正AGEの両jobが成功しました。
+arm64 coreも上限COMMIT、replay、Explainは通過しましたが、その後のtyped history pageが
+5秒のstatement timeoutで失敗しました（**3,633成功/133 skip/1失敗**）。
+先のlocal planでも最初のpageで保護targetを`950行×101 loops`走査していました。
+残っていた読取り経路の負荷であり、COMMIT結果分類の退行ではありません。
+失敗jobは隔離COMMIT stageには到達していません。
+
+local Linux arm64/PostgreSQL 18.6で**重点history/revision 27件**と
+**SDK/contract/relation 30件**が成功しました（重複があるため加算しません）。
+Ruff、source54 filesとconsumer3 filesのstrict型確認も成功しています。
+自動、forced custom、実prepared generic、generic nested-loop-onlyの4 planで
+先頭/中間/末尾pageを既存5秒statement timeout下で確認し、target走査は1回・最大101行に限定します。
+plannerが選ぶhistory/evidenceの線形1回走査は許しますが、返却revisionごとの全履歴再走査は拒否します。
+非公開の過去targetは返却pageを失敗させ、返却しないsentinelだけなら従来どおりpageを維持します。
+その後、実装`13fa132`の[run35943204446](https://github.com/rioriost/pg_agmemory/actions/runs/35943204446)で
+**native全8 job成功**を確認しました。amd64/arm64のcore、HA、PITR、修正AGEが対象です。
+coreは各**3,639成功/optional 133 skip**に加え、別の**実COMMIT cancel/deadline 18件**、
+install profile、production smoke、隔離復旧まで成功しました。
+5秒の制限とRLSを緩めず、上記native失敗を解消しています。
+本番HA、RPO/RTO、partition/rejoin、request全体のdeadline、v6資源profileの認定ではありません。
+
+## 以前のM5 increment: revision遅延検査の再走査削減
+
+**0.4.0.dev1 / API v1 / schema 22**で、assertion historyとrelation-shapeの遅延検査を
+migration022で更新します。対象を限定したmaterialized入力により、invoker RLSでの
+evidence/targetの繰返し走査を減らします。1,000 revision契約、整合性検査、固定5秒の
+COMMIT応答budgetを維持し、制約検査をbudget外へ移しません。
+[schema22移行手順と対応component](operations/README-jp.md#schema-22-revision-validation)が必要です。
+schema21 artifactは履歴であり、移行後graphのserving権限にはなりません。
+
+`3daae55`のnative [run35934493283](https://github.com/rioriost/pg_agmemory/actions/runs/35934493283)は
+HA・PITR・修正AGEの両jobが成功しましたが、core両jobは1,000 revision境界で失敗しました
+（architectureごとに**3,618成功/130 skip/2失敗**）。
+前回のpackaging mock問題とは異なり、実際の遅延検査の負荷です。
+local PostgreSQLの`auto_explain`では、evidence検査1回に約**16.4秒**、
+**500,500行**、**shared-buffer 700万hit**を記録し、target joinも約100万行を走査しました。
+deadlineは正しく成功を抑止し、既存の二乗的なquery planを顕在化させました。
+修正では期限を延ばさずRLSも回避しません。失敗runは隔離COMMIT障害stageに到達していません。
+
+凍結したlocal Linux arm64/PostgreSQL 18.6のcore全体で**3,634成功/optional 133 skip**、
+別の**実cancel/deadline 18件**が成功しました。上限回帰では両assertion種別のguard対象COMMITを
+実測で**5秒未満**と確認し、replay/historyを維持します。schema21→22移行失敗時のrollbackと
+成功時の置換で、function identity、invoker security、権限、RLS policy、既存memory制約/triggerを
+保持します。履歴欠落、evidence、head、interval、relation targetの不整合は引き続き
+確定rollbackになります。全5 install profile、non-root runtime smoke、
+schema22の隔離operational-state復旧も成功しました。
+
+別の修正AGE実行では**218件**と実HTTPのpublication、stale/disabled拒否、
+明示rebuildが成功し、schema20/21履歴も対象です。件数には重複があるため加算しません。
+Ruff、source54 filesとconsumer3 filesのstrict型確認も成功しています。
+これはlocal観測で、このcheckpointのnative CI完了認定ではありません。
+schema22のv6 graph recipeはworkload/閾値を維持しますが、新たな資源認定はありません。
+M4 v4とschema21/M5 v5の凍結recipeは元のidentityを保持します。
+
+request全体のdeadline、正当な復旧先との照合、partition/rejoin、独立failure domain、
+本番RPO/RTO認定は残ります。
+
+## 以前のM5 increment: COMMIT応答待ちの制限
+
+**0.4.0.dev1 / API v1 / schema 21**で、同期管理commandと非同期API/workerの
+guard対象outer COMMITに固定**5秒のlocal応答待ちbudget**を追加します。
+期限超過はserver cancel要求の成功に依存せず、対象connectionだけを中断します。
+`commit_outcome_unknown`、成功receipt抑止、adapterの非retryable error、
+worker停止を維持し、成功COMMITではconnection再利用前にdeadline処理を解除します。
+
+最終local Linux arm64/PostgreSQL 18.6で**重点1,542件/optional AGE・logical-slot 26 skip**、
+**非integration 2,609件/DB依存179 skip**、別の**cancel/deadline 18件**が成功しました。
+最初の二つは重複するため加算しません。実sync/async SyncRepとCOMMIT ACK破棄では、
+外部cancelなしで固定5秒budgetの**4.5秒以上8秒未満**を検査します。
+local行を保持し、buffered 201/管理receiptを抑止し、worker reservation後の継続を止め、
+成功connectionは5秒を超えるtransaction本文でも再利用できます。
+SyncRep backendのteardownはclient終了測定後で、切断自体によるbackend解放の証明ではありません。
+Ruff、source54 filesと型付きconsumer3 filesのstrict型確認が成功し、source mountなしの
+non-root packaged runtimeでもwatchdog作成/解除を確認しました。
+local観測であり、native CI完了の認定ではありません。
+
+transaction本文、migration、provider、request全体の制限を変えるものではありません。
+client切断はbackend停止、rollback、複製完了を証明しません。host障害中のhard real-time保証ではなく、
+外部cancel時はdriver独自のcleanupも残ります。end-to-end deadline、partition/rejoin、
+独立storage、正当な復旧先との照合、本番RPO/RTO認定は残ります。
+[deadline契約](operations/README-jp.md#commit-acknowledgement-deadline)を参照してください。
+
+## 以前のM5 increment: COMMIT結果不明の扱い
+
+**0.4.0.dev1 / API v1 / schema 21**で、同期/非同期の書込みtransaction終了を保護します。
+local commit後の同期複製cancel warningやCOMMIT応答喪失があれば、
+buffered成功応答を送らず、Native APIは秘匿化した
+`503 commit_outcome_unknown`、`retryable:false`を返します。
+mutation adapterは`outcome_unknown:true`を維持し、管理mutationも同じcodeと不明flagを返します。
+workerは失敗状態の追加書込み、次のmodel呼出し、loop自動retryを行わず停止します。
+migration、lexical rebuild、provisionも対象で、read-only運用snapshotの非変更契約は維持します。
+
+local Linux arm64/PostgreSQL 18.6で**重点1,474件/optional AGE・logical-slot 26 skip**、
+別のmissing同期standby構成の所有primaryで**実COMMIT結果10件**が成功しました。
+`SyncRep`を観測して名前で限定したtest backendだけをcancelし、local永続化、
+成功receipt抑止、worker停止、COMMIT前の通常rollbackを確認しています。
+warningを隠すsession既定値と、local状態だけを返す同key replayも対象です。
+Ruff、source53 filesと型付きconsumer3 filesのstrict型確認も成功しました。
+main container runnerにはnative CI両architectureで実行する隔離cancel stageを追加しましたが、
+このlocal証跡をnative CI完了や本番認定とは扱いません。timeoutや受入れ閾値は緩めていません。
+
+`e5c7d55`のnative [run35924742146](https://github.com/rioriost/pg_agmemory/actions/runs/35924742146)は、
+HA・PITR・修正AGEの各両jobが成功しましたが、core両jobでoffline packaging-ledger test
+一つが失敗しました（各**3,564成功/125 skip**）。無制約connection mockが新guardで
+pipeline modeと判定されたもので、DB障害ではありません。隔離したtest修正ではguard境界を
+明示mockして呼出しをassertし、migration SQL/ledgerの検査は維持します。
+packagingとguard契約のlocal **100件**が成功しています。失敗したnative runは
+別のCOMMIT cancel stageへ到達しておらず、core認定とは扱いません。
+その修正`aa3eb98`の[run35932899722](https://github.com/rioriost/pg_agmemory/actions/runs/35932899722)は、
+その後**native全8 job成功**を確認しました。これは以前のcancel対応の証跡で、
+後続deadlineやschema22差分の認定ではありません。
+
+照会と同key replayによるlocal receipt照合を、remote durability証明や昇格/再開許可には使いません。
+本番HA、partition/rejoin、独立failure domain、RPO/RTOは未認定です。
+statement timeoutだけでは同期COMMIT待機を確実に制限できず、end-to-end deadlineと
+応答喪失/partition復旧には別途認定が必要です。
+[COMMIT契約](operations/README-jp.md#unconfirmed-commit-outcomes)を参照してください。
+
+## 以前のM5 increment: 複製観測と所有HA
+
+次の**0.4.0.dev1 / API v1 / schema 21** incrementで`replication-status`と
+2-node SQL-only HA rehearsalを追加します。physical/logical senderを区別し、
+role別WAL fieldを扱いますが、接続情報や昇格/fencing権限は返しません。
+live統計は非原子的で、観測sessionの設定による全writer policyの保証もしません。
+
+所有labは明示opt-inを要求し、実制限付きwriterの`remote_apply`と短い`SyncRep`待機を観測します。
+fencing前の昇格を拒否し、primary破棄と不存在を確認してからそのstandbyだけを昇格します。
+確定書込み3件、source cursor、checkpoint、dispatched effectをtimeline **1→2**で保持します。
+API/workerを起動せず、昇格後のNative probe一つだけを実行し、
+degradedと`serving_authorized:false`を明示します。
+
+source mountなしのpackaged imageで**349件/optional logical-slot 1 skip**、
+Ruff、source52 filesのstrict型確認が成功しました。logical構成でも別途
+**複製観測80件**がskipなしで成功しています（重複があり、加算しません）。
+5種類の個別install profileも成功しました。
+実HA runは制御pause **92.30 ms**、image buildを含まない観測全体**16秒**で成功しましたが、
+latency/RTO保証ではありません。本番、独立failure domain、network partition、
+commit timeoutの認定flagはfalseです。
+native CIはamd64/arm64のcore・AGE・PITR・HAを独立した8 jobsで確認します。
+
+PostgreSQLの同期待機cancelは、local commit後にwarningとなる場合があります。
+このlabはnoticeを拒否し、writerをcancel/retryしません。
+本番API/worker/管理操作全体のcancel、応答喪失、partition/rejoinはM5の明示的な残gateです。
+汎用HAやRPOゼロは主張しません。
+[HA契約](operations/README-jp.md#explicitly-fenced-owned-ha-rehearsal)を参照してください。
+
+## 以前のM5 foundation: 運用snapshotとpaused PITR
+
+現行開発は**0.4.0.dev1 / API v1 / schema 21**、
+stageは`m5-production-candidate`です。本番認定releaseではありません。
+最初のincrementで、管理者専用read-only運用metadata snapshotと、
+SQL-onlyの物理basebackup/WALによるPITR labを追加します。
+snapshotはtenant admission barrierを取得せず、本文・資格情報・source labelを出力しません。
+labは所有primaryを破棄してnamed pointへ復元し、後続source authorityとの差があるため、
+pause/read-only維持を要求します。server昇格、client/worker起動、
+HA、RPO/RTO、独立failure domain、backup保持期限強制は認定しません。
+
+開発graph recipeは独自v5 identityとし、認定済みM4 v4 recipeを
+`examples/graph-resource-profile-m4-v4.json`へbyte単位で保存しました。
+M4の測定結果や認定を開発versionへ読み替えません。
+local Linux arm64で**focused 662件**、source51 filesのstrict型確認、
+5種類の個別package profileが成功しました。
+pause中復元と運用snapshotを接続した後の最終**PITR契約80件**も別実行で成功しています
+（focused suiteと重複し、加算した合計ではありません）。
+実物理drillでは、検証済みの**53,637,120 bytes**のbasebackupと
+**67,123,200 bytes**のWAL archiveから、primary破棄後にnamed pointへ復元できました。
+backup後のtarget書込みが残り、後続書込みが存在せず、最新source履歴との差分があり、
+実standbyの運用snapshotも非承認のままであることを確認しました。
+観測した全体17秒はruntime image buildを含まず、RTO保証ではありません。
+非公開の物理fileはlocalに保持し、公開しません。
+最初のnative runでは、local source mountに隠れていたtest-imageのCOPY漏れを検出しました。
+PITR/AGEは成功しましたが、core両jobがtest収集時に停止しました。
+独立した修正**`0a5cd95`**でimage単独の収集/契約確認を行い、
+[run35876011552](https://github.com/rioriost/pg_agmemory/actions/runs/35876011552)の
+全6 jobが成功しました。coreは各**3,304件/optional 116 skips**と製品/復元smoke、
+AGEは各profile84件/enabled214件とcanonical-only復元、PITR両native labも成功しました。
+これは当該foundationの認定で、後続HA差分の認定ではありません。
+[M5運用](operations/README-jp.md#m5-operational-foundations)を参照してください。
+
 ## M4 integration pilot: v0.3.1
 
 **schema維持の依存package security保守releaseです。**
@@ -28,13 +746,14 @@ serviceは**0.3.1 / API v1 / schema 21**、stageは`m4-integration-pilot`です�
 公開引き継ぎは文書だけの変更で、runtime source、依存lock、build script、
 tests、examples、workflowはこの認定済みcheckpointと同一です。
 
-`examples/graph-resource-profile.json`はversion付きprofile識別子を
-`M4-bounded-native-graph-v4.1`（`service_version` `0.3.1`、digest
-`f6385353f5364cc3db6a2d2a688f0356533e077de9e999271d364535bd86fa16`）へ進め、
-過去の`examples/graph-resource-profile-m4-v4.json`
-（`cba4b77ce48090e5e675406fd3a26d6d1f4be1a8efbaa7837f4a1cd76f0aff55`）を無変更で保持します。
+version付き`v0.3.1` profile recipe `M4-bounded-native-graph-v4.1`
+（`service_version` `0.3.1`、digest
+`f6385353f5364cc3db6a2d2a688f0356533e077de9e999271d364535bd86fa16`）は、
+`examples/graph-resource-profile-m4-v4.json`
+（`cba4b77ce48090e5e675406fd3a26d6d1f4be1a8efbaa7837f4a1cd76f0aff55`）とともに
+`examples/graph-resource-profile-m4-v4.1.json`へ保持しています。
 `v0.3.1`で新しい共有host graph資源benchmark実行は主張せず、上限付きnative graph時間証跡は
-下記の`v0.3.0`（`a869629`）`v4`実測に紐づけたまま保持します。既存配置に更新を反映するには、
+下記の`v0.3.0`（`a869629`）`v4`実測に紐づけたまま保持します。既存のM4配置に更新を反映するには、
 tag `v0.3.1`の新しいlockからアプリケーションimageと任意adapter環境を再構築してください。
 
 ## M4 integration pilot: v0.3.0

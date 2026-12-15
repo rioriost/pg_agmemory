@@ -6,6 +6,42 @@
 is [`rioriost/pg_agmemory`](https://github.com/rioriost/pg_agmemory); the local checkout directory, Python package,
 and service are `pg_agmemory`. Run the commands below from that local checkout.
 
+**M5 development: 0.4.0.dev1 / API v1 / schema 23.** The new
+[operational foundations](docs/operations/README.md#m5-operational-foundations)
+include explicit read-only embedding-migration assessment and one-shot monitoring
+export. [Implementation and deployment acceptance remain separate](docs/PG_AGMEMORY_IMPLEMENTATION_PLAN.md#m5-implementation-versus-deployment-acceptance):
+production retention, capacity and RPO/RTO require a declared target and policy.
+The same foundations also
+include read-only operator/replication observations, paused PITR and an explicitly
+fenced owned HA rehearsal. Reports do not authorize service startup or certify
+production HA, RPO/RTO or backup retention.
+The v2 HA rehearsal separately reconciles a replay-pause COMMIT deadline with
+the physical replica before fencing, without retrying the uncertain write.
+The v3 rehearsal additionally rebuilds a fresh asynchronous standby from the
+promoted node; it does not rejoin an old primary or authorize service restart.
+The v4 lab then explicitly renews synchronous policy and observes a restricted
+writer waiting for replacement replay, still without serving authority.
+The v5 lab also rejects the owned replication connection temporarily and
+reconciles an unknown COMMIT after restoring it, without retry or restart.
+Write boundaries also reject [unconfirmed COMMIT outcomes](docs/operations/README.md#unconfirmed-commit-outcomes):
+local commit after synchronous-wait cancellation is neither rollback nor proof
+of replication. Workers stop for reconciliation instead of retrying.
+Guarded COMMIT acknowledgement waits have a separate
+[five-second local budget](docs/operations/README.md#commit-acknowledgement-deadline);
+expiry still means outcome unknown, not rollback.
+Native `/v1/` requests also have a cumulative
+[30-second application budget](docs/operations/README.md#native-request-deadline),
+including one second reserved for errors; COMMIT-time expiry remains unknown.
+Migration 022 removes repeated history/evidence scans from deferred revision
+checks without relaxing that budget or RLS. Follow the
+[schema-22 upgrade procedure](docs/operations/README.md#schema-22-revision-validation).
+Migration 023 adds explicit **`en-snowball-v1`** English stemming and stop-word
+removal, with profile-aware query guidance and no change to default `simple-v1`
+or Japanese matching. It adds English projections to existing and new memories;
+follow the [schema-23 upgrade procedure](docs/operations/README.md#schema-23-english-projections).
+This is a retrieval option, not a claim that the failed v6 model evaluation is repaired.
+The published M4 release and its qualification remain unchanged.
+
 **M4 integration pilot: v0.3.1 / API v1 / schema 21.** An administrator-only
 [source-access coordinator](docs/operations/README.md#m4-durable-source-access-coordinator)
 adds durable notification ordering and atomic read-lease updates. Duplicate
@@ -338,8 +374,8 @@ The Docker base now selects the OS CA bundle through
 checks that setting and a populated root-CA store. Targeted local real-libpq TLS
 and runtime CA checks passed, as did the full local suite; native CI passed. The successful
 v24 Azure run used an explicit DSN CA file, not this image default.
-Optional `pg-agmemory[providers]` adds **httpx==0.28.1**, with no new dependency
-versions or provider-specific migration. Schema 11's migration is for capture policy.
+Optional `pg-agmemory[providers]` adds **httpx==0.28.1** with
+`certifi>=2026.10.19` and no provider-specific migration. Schema 11's migration is for capture policy.
 It remains the same core distribution, not a
 separate SDK or a PyPI publication claim.
 Use the typed `pg_agmemory.providers` library or operator commands
@@ -684,6 +720,55 @@ See [the contract](docs/STATUS.md#checkpoint-head-lookup),
 [the practical lookup and upgrade](docs/operations/README.md#checkpoint-head-lookup),
 and [ADR 0018](docs/adr/0018-checkpoint-head.md).
 
+## Query planning for lexical recall
+
+Lexical recall is **all-lexeme matching**, not natural-language semantic search.
+It does not stem English words; adding question grammar or synonyms can prevent
+a match. The Native `Recall.query` schema, MCP tool, hook schema and authenticated
+capabilities now share `pgag-lexical-query-v1` guidance. SQL ranking, permissions,
+time/deletion filters, request limits and default retrieval mode are unchanged.
+
+Use `pg_agmemory.query_planning.lexical_query_prompt(question, search_profile)`
+with the selected LLM, then validate its `{"terms":[...]}` response with
+`parse_lexical_query_plan`. Pass the resulting `plan.query` to the normal
+`Recall` request. Plans admit one to three short literal terms, not an invented
+answer, search operators or a silently substituted empty query.
+No model call, query rewrite, OR search or browse fallback is added to the server.
+See [the query contract](docs/operations/README.md#lexical-query-planning)
+and [the separately versioned comparison](docs/EVALUATION.md#lexical-v2-query-planning-comparison).
+
+For explicit follow-up, `pg_agmemory.bounded_recall` defaults to two planning rounds
+and four scoped searches, followed by fresh required-reference validation.
+Opt-in `planning_schedule="sequential-v1"` instead permits four rounds of one
+query each, feeding every result back before the next plan. Native reads stay
+bounded to four plus validation, but the model-call ceiling increases.
+Selecting `evidence_selection="round-robin-v1"` reconsiders the bounded evidence
+set across query results, rather than permanently keeping the first eight items.
+The default remains `first-admitted-v1`; neither policy changes Native ranking.
+An independent `search_prompt(..., planner_policy="discovery-v2")` option
+emphasizes relation/intent cues and explicit word-form search hypotheses;
+the default planner remains `literal-v1`, with no server stemming change.
+Sequential callers use `planner_policy="sequential-v3"` with validated
+`planning_feedback`; early stop avoids further planning calls.
+`pg_agmemory.retention_review` keeps model forget suggestions pending rather
+than authorizing deletion. These are caller-owned opt-in workflows; they do not
+change server-wide authorization or make pending rows globally unreadable.
+See [bounds and review semantics](docs/operations/README.md#bounded-follow-up-and-retention-review).
+
+For controllers whose wall clock differs from PostgreSQL, explicitly select
+`BoundedRecall(..., temporal_selection="server-current-v1")`. Its base request
+must omit both `as_of` and `known_at`. The first actual search must be a singleton;
+its validated server-returned temporal bounds are adopted even when it finds no
+items. Subsequent searches and required-reference validation reuse those exact
+bounds. This adds neither a clock probe nor a retry and preserves the four-search,
+one-validation ceiling. The default `client-pinned-v1` behavior still requires
+caller-supplied bounds. Issued requests are never rewritten after dispatch.
+
+These are **server-resolved temporal selection bounds**, not an MVCC snapshot or
+a commit watermark. Equal bounds do not freeze visibility: a transaction stamped
+before the pin may commit later. Fresh required-reference validation, consistency
+epochs, scope checks and pending exclusions remain necessary.
+
 ## Exact structured recall filters
 
 **Retained recall-filter contract; v0.0.26 implementation verified locally and in native CI.**
@@ -865,7 +950,8 @@ and [ADR 0013](docs/adr/0013-scope-access.md).
 python -m pip install '.[sdk]'
 ```
 
-The optional `pg-agmemory[sdk]` extra adds only **httpx==0.28.1**.
+The optional `pg-agmemory[sdk]` extra adds **httpx==0.28.1** with
+`certifi>=2026.10.19` (`uv.lock` pins patched `certifi 2026.11.20`).
 This is the existing core distribution, still including FastAPI, psycopg, and
 Janome—not a standalone lightweight SDK package or a claim of PyPI publication.
 It adds a PEP 561 `py.typed` marker. HTTPX supplied by `mcp`/`hook` also satisfies
@@ -876,6 +962,22 @@ Use explicit arguments from trusted configuration, not memory/tool input.
 The following environment names are examples, **not automatically read by the SDK**.
 The scope must already be provisioned and authorized. This read-only example
 does not print private memories, tokens, inputs, or raw error responses.
+
+`Recall(include_temporal_bounds=True, ...)` explicitly requests a
+`temporal_bounds: {"as_of": ..., "known_at": ...}` response, including for empty
+results. The bounds are the exact PostgreSQL-resolved parameters used by that
+read. Omitted request bounds resolve to the existing database statement time;
+provided bounds are echoed as the same instants, preserving microseconds.
+The two temporal axes remain independent—`as_of <= known_at` is not required.
+The SDK caches the `recall_temporal_bounds_v1` capability from its existing
+startup exchange. Unsupported opt-in fails locally with
+`unsupported_native_capability` before recall; missing/mismatched metadata fails
+closed, without an extra capability request, retry or downgrade.
+
+The flag defaults to false and is omitted from default SDK request JSON for
+older strict servers. Default Native and SDK response JSON omit
+`temporal_bounds` entirely, rather than adding null; other existing null fields
+are preserved. No SQL migration or default search behavior changes.
 
 ```python
 import asyncio
@@ -1429,15 +1531,17 @@ options-reuse fixes. RS256-only verification, fixed trusted keys and
 issuer/audience checks remain required. Do not enable HMAC or token-selected
 JWKS URLs as a workaround.
 
-Optional HTTP, MCP, and LangGraph adapters require `certifi>=2026.10.19`
-(`uv.lock` pins 2026.11.20, removing compromised `emSign` roots while keeping
-unaffected `emSign Root CA - G1`), `opentelemetry-api>=1.45.2,<2` (`uv.lock`
-pins 1.46.1, bounding W3C `traceparent`/`tracestate` propagation parsing), and
-for `[langgraph]` `langgraph-sdk>=0.4.6,<0.5` with `langsmith>=0.16.12,<1`
-(`uv.lock` pins 0.4.17 and 0.16.12 on `meteorjson`, removing `orjson`).
-Rebuild application images and adapter environments from the updated lock to
-apply these fixes; existing images and deployments are not updated
-automatically.
+Optional HTTP, MCP, LangGraph, and development-evaluation environments require
+`certifi>=2026.10.19` (`uv.lock` pins 2026.11.20, removing compromised `emSign`
+roots while keeping unaffected `emSign Root CA - G1`),
+`opentelemetry-api>=1.45.2,<2` (`uv.lock` pins 1.46.1, bounding W3C
+`traceparent`/`tracestate` propagation parsing), `[langgraph]`
+`langgraph-sdk>=0.4.6,<0.5` with `langsmith>=0.16.12,<1` (`uv.lock` pins 0.4.17
+and 0.16.12 on `meteorjson`, removing `orjson`), and `[development-eval]`
+`litellm>=1.102.2`, `aiohttp>=3.14.4,<4`, and `filelock>=4.3.0,<5` (`uv.lock`
+pins 1.113.5, 3.14.5, and 4.6.1). Rebuild application images and adapter
+environments from the updated lock to apply these fixes; existing images and
+deployments are not updated automatically.
 
 **v0.0.26 requires schema 11 and migration `011_capture_policy.sql`.** Existing schema-10 databases
 use the [schema-11 maintenance upgrade](docs/operations/README.md#schema-11-scope-capture-policy-upgrade).
@@ -1621,7 +1725,10 @@ that is **not** the base-package default.
 Install the optional `pg-agmemory[mcp]` package extra, or use the repository image,
 whose v0.0.26 test and runtime stages retain `mcp`, `hook`, and `sdk` extras.
 The MCP extra pins the official **mcp 2.2.0** SDK
-and **httpx 0.28.1**. From this checkout, `uv sync --frozen --extra mcp` prepares
+and **httpx 0.28.1**, and requires `certifi>=2026.10.19` and
+`opentelemetry-api>=1.45.2,<2` (`uv.lock` pins `certifi 2026.11.20` and
+`opentelemetry-api 1.46.1` to include the upstream root-CA and W3C trace
+propagation fixes). From this checkout, `uv sync --frozen --extra mcp` prepares
 the locked environment. A trusted local MCP host launches:
 
 ```bash

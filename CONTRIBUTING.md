@@ -10,6 +10,13 @@ changing authorization, evidence, transactions, or deletion.
 
 ## Container-first validation
 
+For live agent-memory experiments, freeze the selected cohort, prompts, query
+policy and scoring before inference. Keep old results and failed calls; never
+tune the same measured cases and relabel them as unseen. New cohort selection
+must cover real Native HTTP/SQL/RLS/purge and a standalone test image before
+paid model use. Retrieval coverage and citation recall are distinct metrics;
+unknown outcomes must not become measured zeros. See [evaluation boundaries](docs/EVALUATION.md).
+
 Local validation uses **Apple Container**, not Docker Desktop or a silent host
 fallback. Install/start Apple Container and ensure `jq` is available, then run
 from the repository root:
@@ -43,6 +50,66 @@ schema ledger is unavailable, while `/healthz` stays live; readiness recovers
 after restoration without an API restart. Keep the read-only, bounded probe
 separate from liveness and resource authorization; see
 [ADR 0014](docs/adr/0014-runtime-readiness.md).
+The COMMIT cancellation stage uses a separate owned PostgreSQL primary started
+with a missing synchronous standby and a `local` default. Only target test
+transactions select `remote_apply`; no shared cluster configuration is changed.
+`tests/test_commit_outcomes.py` observes actual `SyncRep`, cancels the exact
+test backend, and verifies local persistence without success receipts or worker
+retry. It also covers warning-suppressing session defaults and pre-COMMIT
+rollback. Ordinary database runs skip the missing-standby cases; the main
+container runner executes them separately on both CI architectures.
+`tests/test_commit_deadline.py` additionally exercises automatic acknowledgement
+expiry without an external backend cancel, and lost responses through an owned
+loopback proxy. Preserve the fixed five-second COMMIT budget, local-state
+uncertainty, safe connection reuse and absence of success-shaped timing samples.
+That COMMIT-only stage is not remote durability qualification.
+Only those synthetic deadline probes disable their statement timeout to ensure
+the client watchdog is what ends the wait; production query limits are unchanged.
+See [the uncertainty contract](docs/operations/README.md#unconfirmed-commit-outcomes).
+Request-deadline regressions separately cover the production 30-second budget,
+cumulative work, admission, body/response stalls and COMMIT uncertainty.
+Keep the 29-second processing/one-second error split, cancellation semantics,
+per-request connection ownership and existing phase limits unchanged.
+A fresh owned fault primary runs the request cases in a separate bounded stage.
+Do not terminate the backend to manufacture a timely client exit, weaken RLS,
+or infer backend termination/rollback/replication from client-side closure.
+See [the request contract](docs/operations/README.md#native-request-deadline).
+The opt-in [owned HA rehearsal](docs/operations/README.md#explicitly-fenced-owned-ha-rehearsal)
+also measures a real five-second COMMIT expiry before resuming standby replay,
+then reconciles exact state read-only before fencing and promotion. Keep the
+uncertain operation separate from acknowledged writes, preserve dispatched
+effects, and never use backend cancellation or replay writes to manufacture
+the measured outcome. Historical v1 reports cannot qualify this v2 case.
+The v3 replacement must start from a newly verified backup of the promoted
+timeline, preserve exact state read-only, advance streamed WAL beyond the backup,
+and recheck the original primary's fence. Do not reuse an old data directory or
+turn asynchronous replacement into serving/synchronous-durability authority.
+The separate v4 renewal must reject stale prerequisites before configuration,
+verify `remote_apply` on its restricted writer, and observe actual `SyncRep`
+during replacement replay pause. Keep one distinct synthetic write, the original
+uncertain outcome, existing deadlines, cleanup cancellation and no-restart rules.
+The v5 connection-loss case must target only the owned physical replication
+role/sender. Restore identical HBA admission only after measuring unknown client
+exit, and require read-only exact reconciliation; pending evidence is not success.
+Do not describe deliberate connection rejection as arbitrary network-partition qualification.
+The exact 1,000-revision assertion/relation tests also exercise real deferred
+constraints inside that five-second budget, including replay and history.
+Migration 022 must preserve invoker RLS and all history/evidence/target checks.
+Do not hide regressions with larger timeouts, fixture `ANALYZE`, disabled
+constraints or edits to already-shipped migrations. Check matching schema
+contracts and stale graph artifacts when adding a migration.
+The schema21-to-22 rollback fixture must also preserve the AGE publication
+guard and captured-schema constraint on failure. The physical PITR preflight
+must reject missing middle WAL segments, not just missing endpoint files;
+bundled backup WAL cannot satisfy bytes after backup completion.
+Operator migration/monitoring commands remain core-only and administrator-only.
+Exercise exact eligible revision/digest coverage, current RLS/epochs, empty
+coverage, fixed-cardinality output and explicit collection/publication failures.
+An assessment/export must never grant cutover, rollback, restart or retention authority.
+History-page plan regressions must call the production query under runtime RLS
+and the unchanged statement timeout, including generic and nested-loop-only
+plans. Join only the page plus lookahead to bounded targets and evidence;
+fast elapsed time alone must not hide repeated protected full-history scans.
 Schema 10 adds terminal job cancellation. Its smoke uses the SDK to enqueue,
 cancel, replay, confirm worker idleness, and purge the source dependency. Preserve
 state/attempt CAS, owner/current-access checks, atomic audit/receipt writes, and

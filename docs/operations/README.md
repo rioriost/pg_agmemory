@@ -8,6 +8,591 @@ Destructive operations—including purge drills, schema resets, and restore
 experiments—must run only against disposable test databases, never business
 databases or real user histories.
 
+## M5 operational foundations
+
+Development identity: **0.4.0.dev1 / API v1 / schema 23**, stage
+`m5-production-candidate`. This is not M5 completion or production qualification.
+The foundations supply read-only operator/replication evidence, a SQL-only
+physical PITR lab and an explicitly fenced owned HA rehearsal.
+Published v0.3.0/M4 evidence retains its original identity.
+
+### Schema-23 English projections
+
+Migration `023_english_fts.sql` adds the opt-in `en-snowball-v1` profile and
+backfills English lexical projections for canonical episodes and assertion
+revisions, excluding tombstoned objects. New writes maintain both English and
+Japanese projections transactionally. This increases projection storage and
+write/migration work even when callers retain `simple-v1`; its production cost
+and migration duration are not qualified. No model calls or external effects
+are part of migration.
+
+Stop/drain API, workers and administrator writers, reconcile uncertain COMMITs,
+and back up before `pg-agmemory migrate` with matching schema-23 components.
+Failure rolls back the profile constraints, projections, AGE guard and ledger
+together. Existing simple/Japanese matching, RLS and temporal/source/deletion
+checks are not relaxed. Do not serve with old code against the new schema.
+There is no in-place downgrade; use an isolated schema-22 backup and matching
+components for rollback, subject to latest deletion/source authority.
+
+Schema-20/21/22 graph generations and receipts remain history, not current
+serving authority. Disable any old AGE projection and explicitly rebuild,
+record and publish schema-23 artifacts before re-enabling it. Generate matching
+schema-23 recovery snapshots/bundles and manifests; old evidence is not relabeled.
+The current graph resource recipe is v7/schema23 with unchanged workload and
+thresholds; the v6/schema22 recipe is retained separately without new qualification.
+
+### Schema-22 revision validation
+
+Migration `022_bounded_revision_checks.sql` replaces the invoker functions
+used by deferred assertion-history and relation-shape constraints. It avoids
+repeated history/evidence/target scans at the existing 1,000-revision limit.
+Contiguous system-time history, exact heads, evidence, typed targets and
+caller-visible rows are still checked. Existing migrations, trigger deferral,
+RLS, privileges and the five-second COMMIT budget remain unchanged.
+COMMIT-time deferred validation is inside that budget, not an exempt phase.
+The AGE receipt guard additionally requires schema 22 for new enabled
+publications while retaining disabled schema-20/21 history.
+
+Stop and drain API, workers and administrator writers before running
+`pg-agmemory migrate` with matching schema-22 code. Reconcile any unconfirmed
+COMMIT first; migration is not permission to retry or restart uncertain work.
+Do not connect schema-21 components to the upgraded database. Before enabling
+AGE again, explicitly disable the old projection and rebuild/record/publish
+matching schema-22 artifacts: old receipts remain history, not serving authority.
+Recovery evidence must likewise match the selected schema and authoritative
+source/deletion state. There is no in-place downgrade; rollback requires an
+isolated schema-21 backup and matching components, not deletion of migration
+ledger rows. The published schema-21 M4 qualification does not qualify schema 22.
+
+The upgrade regression checks rollback and successful replacement of both the
+canonical validators and the AGE projection guard/captured-schema constraint,
+including function identity, invoker security, grants, RLS and triggers.
+The physical PITR preflight additionally requires contiguous WAL from the
+manifest-backed backup interval through the named target, not just two endpoint
+files. It measures the lab's 16 MiB segment size, handles timeline/segment
+boundaries, and cannot substitute bundled backup WAL for post-backup bytes.
+PostgreSQL's actual recovery remains the final replay check.
+
+These checks are not backup retention enforcement. Before implementing expiry
+against a deployment, specify its storage backend/inventory, recovery window,
+legal holds and independently protected latest deletion/source authority.
+Deleting WAL from an otherwise valid backup can make its recovery window
+unusable; file age or a metadata receipt alone cannot establish safe deletion.
+
+### Embedding-space migration readiness
+
+```bash
+pg-agmemory embedding-migration \
+  --tenant-id "$TENANT_ID" --principal-id "$PRINCIPAL_ID" --scope-id "$SCOPE_ID" \
+  --source-name "$SOURCE_MODEL" --source-revision "$SOURCE_REVISION" \
+  --target-name "$TARGET_MODEL" --target-revision "$TARGET_REVISION"
+```
+
+This administrator-only, read-only assessment uses `PGAG_ADMIN_DATABASE_URL`
+and evaluates the explicitly selected principal/scopes under runtime RLS.
+It does not generate vectors, call a provider, register/delete a model, switch
+application configuration or authorize cutover. Existing embedding upload and
+recall already select exact model identities; no global model pointer is added.
+
+The `pgag-embedding-migration-v1` report compares exact eligible revision and
+input-digest coverage in both spaces. It accounts for temporal selection,
+current authorization, epochs, model capacity and target write access, rather
+than treating equal embedding counts as equivalent coverage. Use repeated
+`--scope-id` values for the intended scope set; optional `--as-of`, `--known-at`
+and expected-epoch pairs make the requested snapshot explicit. Input formats
+are declared independently for source/target. Revision work is bounded to at
+most 10,000 and issue samples to at most 100.
+
+`ready` requires a nonempty eligible set and complete exact coverage in both
+spaces; `incomplete` means projections are missing, `blocked` identifies
+unsupported/stale or non-writable conditions, and `empty` never means ready.
+Exit 0 means the assessment was produced, not approval to change serving.
+Output may include bounded authorized reference IDs and must remain private.
+An unavailable database fails explicitly, never as zero/complete coverage.
+
+For migration, preserve the old model identity and projections, obtain approved
+target embeddings using the existing explicit upload path, then assess the same
+principal/scope/temporal selection again. Switch caller configuration only after
+current authorization, coverage and model behavior have been reviewed. Keep old
+configuration/projections for an explicitly controlled reversal; an old report
+cannot authorize rollback after revocation, deletion or revision/epoch changes.
+Model quality, provider attestation, inference cost, retirement and production
+deployment acceptance remain separately owned decisions.
+
+### One-shot monitoring export
+
+`pg-agmemory monitoring-export` composes the existing read-only operations and
+replication observations into a Prometheus textfile. It neither installs a
+daemon/HTTP endpoint nor holds the tenant admission barrier. The two snapshots
+are **not atomic together**, and replication statistics retain their existing
+observational limitations.
+
+Create an operator-owned private working directory and an explicit JSON policy,
+for example this **collection-only** policy, which defines no alert thresholds:
+
+```json
+{"format":"pgag-monitoring-policy-v1","rules":[]}
+```
+
+```bash
+pg-agmemory monitoring-export --tenant-id "$TENANT_ID" \
+  --policy-file monitoring-policy.json --output metrics/tenant.prom
+```
+
+Use `PGAG_ADMIN_DATABASE_URL`; keep it outside model/planner environments.
+The policy and output are local relative paths without traversal or symlinks.
+The output directory must already exist, be privately owned, and permit secure
+atomic replacement. The published file is mode `0600`; explicitly arrange
+authorized collector access instead of making operator metadata world-readable.
+Nonempty policy rules specify a supported fixed code, comparison operator,
+numeric threshold and severity. There are no fabricated production thresholds.
+Unknown observations remain unknown rather than zero or a healthy alert.
+
+Successful collection publishes atomically and exits 0, including when an alert
+is firing or unknown. Policy/database failures publish a failure-only file with
+`pgag_collection_success=0`, omit observation/alert samples, and exit 1.
+Publication failure exits 1 and can leave the previous file; argument errors
+or a missing administrator URL exit 2 and can also leave previous output.
+The caller must monitor exit status, collection success **and freshness**.
+Do not interpret an old successful file as current health.
+
+Use a nonoverlapping external scheduler. The deployment owns collector history,
+retention, unknown/freshness alerts, routing and incident response. The exporter
+does not acknowledge external side effects, change grants, retry jobs, promote
+a replica, authorize service restart or prove backup expiration.
+
+### Read-only operations status
+
+```bash
+pg-agmemory operations-status --tenant-id "$TENANT_ID"
+```
+
+This command uses `PGAG_ADMIN_DATABASE_URL`, not an agent token. Keep that
+administrator credential outside planners, readers and source messages.
+The connection starts with `default_transaction_read_only=on`, enters one
+repeatable-read/read-only transaction, validates the current schema/pgvector
+pins and uses UTC plus a single database clock value for lease evaluation.
+After the tenant/epoch lookup, one aggregate statement returns fixed-size
+metadata. Connection, statement and lock timeouts are five seconds. The
+connection closes before returning or printing the report.
+
+There is **no tenant advisory barrier, row lock, claim, renewal, purge or
+mutation**. Concurrent operations are not paused for polling; the report is a
+consistent snapshot, not a real-time admission decision. Counts are exact for
+that MVCC snapshot, not sampled/truncated estimates. A timed-out or unavailable
+database returns the usual redacted administrative error, never zero-valued
+success. The current command requires the existing administrator role; it does
+not install a new observer role or expose a public HTTP monitoring endpoint.
+
+| Report section | Meaning and limits |
+|---|---|
+| `jobs` | Fixed state counts, due pending work, expired running leases, active epoch drift and oldest due age. It does not claim/retry jobs |
+| `calls` | Durable unknown/success/failure outcomes, billing unknowns and reserved input/output bounds, even after a job is purged. These are not actual billed cost/tokens |
+| `source` | Stored decisions, terminal/expired states and exact live read leases. Unexpired membership configurations that do not match the recorded lease are counted separately; no source/dataset/subject labels are emitted |
+| `deletions` | Purged/blocked receipts, legacy manifests and target rows. `backup_retention_verified` stays false |
+| `graph` | Registry enabled state and captured epoch/schema equality only. `serving_verified` stays false; canonical/physical AGE completeness is not checked |
+
+The requested tenant ID and service/schema identity are included, but not memory
+text, payloads, credentials, job/principal/scope IDs, source labels, signing keys
+or graph names/digests. Warnings use a fixed vocabulary and return exit 0:
+`standby_snapshot`, `job_lease_expired`, `job_epoch_drift`, `billing_unknown`,
+`source_lease_expired`, `source_grant_mismatch`, `legacy_deletion_manifest`,
+`graph_registry_stale`. They are facts for operator review, not a health verdict.
+Command errors exit 1; malformed arguments or missing administrator URL exit 2.
+`unexpected_grants` is a configuration-mismatch count, including an unexpected
+empty permission array; it is not proof that an unauthorized read occurred.
+
+`primary_snapshot` means only that this PostgreSQL instance was not in recovery
+when queried. It does not prove leader fencing, quorum, current source ACLs or
+safe startup. On a standby, `in_recovery:true` and `primary_snapshot:false`
+make the weaker observation explicit. `restore_authorized`,
+`source_authorization_verified` and `production_qualified` are always false.
+This on-demand report does not persist a metrics history or replace `/readyz`;
+automated collection/retention and production alert policies remain separate work.
+
+### Read-only replication observations
+
+```bash
+pg-agmemory replication-status
+```
+
+This administrator-only, **cluster-global** command uses
+`PGAG_ADMIN_DATABASE_URL` and the same read-only connection guard as
+`operations-status`. It reports the local recovery role, observer-session
+`synchronous_commit`, whether synchronous standby names are configured, role-safe
+WAL positions, sender/receiver counts and slot counts. Logical senders are
+separated from physical standbys. It does not emit peer addresses, usernames,
+application/slot names or connection strings, and closes the connection before
+returning the report.
+
+Live PostgreSQL replication statistics are **not an atomic MVCC snapshot**.
+An observer setting does not verify every writer's policy, and a streaming
+sender does not prove leader fencing, quorum or a loss bound. Consequently,
+`statistics_atomic`, `writer_policy_verified`, `fencing_verified`,
+`promotion_authorized` and `production_qualified` remain false.
+No lag estimate, healthy/leader verdict or promotion recommendation is inferred.
+Warnings (`standby_replay_paused`, `standby_receiver_not_streaming`,
+`synchronous_standby_missing`, `session_commit_not_remote_apply`,
+`inactive_replication_slots`) still return exit 0; command failures remain
+explicit redacted errors. This command changes no replication configuration,
+slots, replay state or admission policy.
+
+### Paused physical PITR lab
+
+```bash
+mkdir -p .review-artifacts
+bash scripts/test-pitr-containers.sh .review-artifacts/m5-pitr-local container
+# On a native Linux Docker host, use docker instead of container.
+```
+
+The output must be a **new, private, project-relative directory** with an
+existing non-symlink parent. External database connection settings are rejected.
+The runner creates only disposable named resources, generates private
+credentials and uses the pinned PostgreSQL 18.6 / pgvector 0.8.6 image.
+`PGAG_PITR_RUNTIME_IMAGE` can select a caller-owned matching runtime image;
+the runner never deletes that image. Otherwise it builds its own runtime.
+All Python and database operations run in Linux containers, not a host venv.
+
+The drill performs `pg_basebackup` and `pg_verifybackup`, writes another
+acknowledged Native episode **after the basebackup**, then creates the named
+restore point. A later episode and terminal source notice intentionally differ
+from that point. It forces a WAL switch and verifies actual archive completion,
+copies/hashes the private physical files, destroys the source primary and starts
+a fresh restore from those files. Recovery must stop at the named point with
+`recovery_target_action=pause`, remain in recovery/read-only, and reject an
+actual write attempt. No Memory API or worker is started and no server is promoted.
+
+Verification requires the older episode/checkpoint and post-backup target
+episode to survive, the post-target episode to be absent, cluster/timeline
+identity and fingerprints to match the target, and the source cursor to differ
+from the later reference. The new operations-status command is also exercised
+against the real paused standby. A historical physical match deliberately keeps
+`restore_authorized:false`: latest source/deletion obligations must be
+reconciled separately before any explicitly approved restart.
+
+Bounds are 512 MiB for the basebackup, 16 WAL segments / 256 MiB for the archive,
+and 90-second archive/target waits. The terminal `pgag-pitr-drill-v1` report
+distinguishes measured success from failure; an unmeasured
+`latest_state_matches` is null, not an invented mismatch. Elapsed phase seconds
+are observations, **not an RTO guarantee**. SQL-only PostgreSQL recovery is the
+scope; physical AGE recovery, promotion, failover/partition fencing and HA are
+not exercised.
+
+The backup and WAL contain database roles, private keys/state and synthetic
+payloads. Keep the whole output directory private; it is **not a release asset**
+or an external metrics upload. The runner removes temporary credential files
+and owned containers/images, but intentionally retains private evidence and
+physical copies for the operator. Their expiration/destruction is not automated.
+Backup, archive and restored server share a host/failure domain in this lab:
+`production_qualified:false` and `host_failure_domain_independent:false` remain
+mandatory. This does not establish production storage durability, RPO/RTO or
+backup-retention enforcement.
+
+### Explicitly fenced owned HA rehearsal
+
+```bash
+mkdir -p .review-artifacts
+bash scripts/test-ha-containers.sh .review-artifacts/m5-ha-local \
+  --allow-owned-promotion container
+```
+
+The opt-in is mandatory **before resource creation**. It authorizes only the
+disposable standby created by this invocation, not a production promotion API.
+External database targets, unsafe/existing output paths and unowned candidates
+are refused. `PGAG_HA_RUNTIME_IMAGE` may select a matching caller-owned runtime;
+that image is preserved. The same pinned SQL-only PostgreSQL/pgvector image,
+private physical-copy rules and owned-resource cleanup apply as in the PITR lab.
+Neither lab qualifies physical AGE recovery.
+
+The harness creates a physical standby with separate administrator, Native
+writer and replication credentials, verifies the basebackup manifest and
+establishes a single physical streaming peer without replication slots.
+It configures the owned primary for `remote_apply` and checks the policy on the
+**actual restricted writer connections**, not merely the observer.
+Two ordinary writes and one controlled replay-pause write are acknowledged.
+During the sub-second pause it observes the writer's `SyncRep` wait and absence
+of acknowledgement, then resumes replay without canceling or retrying COMMIT.
+The replicas' acknowledged state is compared before the quiescent transition.
+
+The v2 drill then pauses replay for a separate synthetic write using the shared
+production COMMIT guard. It observes actual `SyncRep` and requires the fixed
+five-second acknowledgement watchdog to return `commit_outcome_unknown`, with
+the client connection closed and no success receipt released. The measured client
+exit must occur **before replay resumes**; backend cancellation or termination
+cannot manufacture that result. The existing query/lock/COMMIT limits remain.
+While `SyncRep` is waiting, PostgreSQL has not yet removed the transaction from
+the active-transaction array: another normal snapshot need not see its receipt.
+The pre-exit evidence therefore records the wait and a local WAL-flush lower
+bound, not MVCC receipt visibility or a commit-record/replication watermark.
+Receipt visibility and exact contents are checked only after replay resumes.
+
+After that observation, the harness resumes replay and performs read-only
+reconciliation of the exact primary/standby state. The uncertain write has its
+own identity, separate from the three acknowledged writes. No same-key replay,
+retry, compensating mutation or effect execution is used to establish agreement.
+`reconciled.json` records this later observation; it does not retroactively turn
+the original unknown outcome into an acknowledged receipt. Only after agreement
+does the existing fence/promotion sequence proceed.
+
+An actual call to the promotion guard must first be refused while the original
+primary exists. Only after targeted primary destruction, unsuccessful inspection/
+execution of that exact primary, and a still-responsive container engine may
+the gate open. It rechecks the candidate's physical system identity, timeline
+and read-only recovery role before issuing `pg_promote`. Fencing is a live
+owned-harness fact, not an accepted JSON assertion or a `replication-status`
+recommendation.
+
+After timeline advancement, exact reconciled content/processing fingerprints,
+source cursor and the dispatched tool-effect state must survive. No effect is
+executed or retried. One named Native service read/write probe is then allowed;
+no HTTP service, agent or worker daemon starts. The promoted node has **no new
+synchronous standby** and is explicitly degraded, so `serving_authorized` stays
+false. This is an isolated test transition, not a generally reusable automatic
+failover controller or a continued zero-loss deployment.
+
+The v3 drill subsequently rebuilds a **fresh asynchronous replacement standby**
+from a new basebackup of the promoted node. It verifies the manifest before
+archiving and again after extraction into the new owned container. The original
+primary's directory and the original-timeline backup are never reused as a
+rejoin shortcut. Exact post-probe canonical/processing fingerprints, source
+cursor and dispatched-effect state must match under read-only recovery, with
+the same physical identity, promoted timeline and original uncertainty evidence.
+
+After the replacement starts streaming, a bounded WAL switch on the owned
+promoted node supplies an explicit catch-up target beyond the new backup.
+Replaying through that target is an observation of physical streaming, not a
+new memory mutation, a replayed tool effect or proof of future remote durability.
+The host then rechecks the original primary's absence with a responsive engine.
+In this replacement stage no synchronous policy is restored: the new sender is
+asynchronous, the promoted writer policy stays `on`, and `serving_authorized`
+remains false.
+This does not qualify `pg_rewind`, stale-directory reuse, partitioned-primary
+rejoin, automatic failback or cross-host/storage failure independence.
+
+The v4 drill adds a separate **explicit owned synchronous-renewal phase** after
+replacement verification and the host's fence recheck. It first rechecks the
+exact replacement baseline, physical identity, promoted timeline and expected
+asynchronous sender; missing or changed evidence must fail before configuration.
+Only the owned promoted node is then configured with
+`FIRST 1 (pgag_m5_replacement)` and `synchronous_commit=remote_apply`.
+
+The test verifies that policy on a new restricted writer connection, not just
+an administrator snapshot. One uniquely identified synthetic observation uses
+the production COMMIT guard and unchanged five-second query/lock/COMMIT limits.
+A sub-second replay pause on the replacement must produce actual `SyncRep`
+without acknowledgement; replay resumes before successful guarded COMMIT.
+Exact primary/replica state and the single declared write delta are compared,
+preserving prior uncertain-outcome evidence, source decisions, checkpoint and
+dispatched effects. The original primary's absence is checked again afterward.
+
+The earlier asynchronous replacement evidence remains an earlier observation,
+not rewritten as synchronous. Renewal does not retry the uncertain mutation,
+start service/workers, execute effects or authorize production operation.
+Unexpected cancellation, COMMIT uncertainty, a failed partial configuration or
+state mismatch stops the lab without a passing renewal receipt.
+
+The v5 drill then tests **controlled replication connection loss** on the owned
+pair. The host saves the promoted node's HBA file and prepends rejection rules
+only for physical replication by `pgag_ha_replication`, leaving administrator and
+Native access unchanged. After reload/rule checks, it terminates exactly the
+sender belonging to `pgag_m5_replacement`. No host firewall, shared cluster,
+replay pause, synchronous-policy downgrade or automatic promotion is involved.
+The standby remains running read-only while its reconnect attempts are refused.
+
+After verifying the renewed baseline, role/lineage and absence of streaming,
+one distinct restricted-writer observation must enter real `SyncRep` and exhaust
+the unchanged five-second COMMIT watchdog. Client exit, connection closure and
+`commit_outcome_unknown` are observed **before admission is restored**. Neither
+backend cancellation nor a pre-exit MVCC receipt is used as evidence of that
+outcome. `disconnect-pending.json` is private incomplete evidence, not a success
+receipt, retry instruction or passing report.
+
+The host restores the original HBA file byte-for-byte and reloads it. Only then
+does read-only reconciliation wait for the same synchronous peer and compare
+the exact private receipt and complete state on both nodes, allowing only the
+single declared observation delta. Both unknown outcomes remain distinct from
+acknowledged writes. No same-key replay, compensating write or effect execution
+occurs. Another live original-primary fence check is required at the end.
+A failed stage stops the harness and cleans up its owned resources; it cannot
+overwrite a failed attempt as passed.
+
+This is a deliberately rejected replication connection, **not a network
+blackhole, arbitrary partition, primary rejoin or production loss bound**.
+Restoring replication connectivity never authorizes service or worker restart.
+
+The terminal `pgag-ha-drill-v5` report distinguishes measured facts from
+unmeasured nulls. Backup size is bounded to 512 MiB, readiness waits to 90 seconds,
+and promotion wait to 30 seconds. Phase timings are observations, not RTO.
+`uncertain_commit_reconciled` requires the corresponding measured uncertainty
+and replica evidence; a missing stage cannot produce a passing report.
+Replacement backup verification, exact state evidence and the final live fence
+recheck are also mandatory for a passing report. Renewal requires its own
+measured writer/wait/state evidence and final live fence check.
+Connection-loss reconciliation and its final live fence check are mandatory;
+pending-only evidence cannot produce a pass.
+References use `pgag-ha-reference-v5`; historical v1/v2/v3/v4 reports do not qualify
+the added cases.
+`production_qualified`, `host_failure_domain_independent`,
+`network_partition_qualified`, `commit_timeout_qualified`, `automatic_failover`,
+`automatic_service_start`, `serving_authorized` and `effect_reexecution` remain
+false. Physical copies/reference files remain private and are not release assets.
+
+**General synchronous wait cancellation remains a production gate.** PostgreSQL
+18.6's [`SyncRepWaitForLSN`](https://github.com/postgres/postgres/blob/REL_18_6/src/backend/replication/syncrep.c)
+can stop waiting with a warning after the transaction has already committed
+locally. A timeout/cancellation therefore cannot be treated as proof of rollback
+or remote durability. The short acknowledged pause and the separate
+watchdog-expiry/reconciliation case do not qualify all application-wide
+timeout/cancel, network partition, lost-acknowledgement or rejoin semantics. In
+particular, replay is resumed and agreement checked before fencing: this is not
+promotion of a replica with unknown catch-up or recovery of a partitioned primary.
+Do not infer a
+production RPO-zero contract from `remote_apply` or from this passing drill.
+
+### Unconfirmed COMMIT outcomes
+
+All application write boundaries use a shared synchronous/asynchronous COMMIT
+guard, including Native mutations, worker claim/reservation/heartbeat/publication,
+administrative changes, recovery apply, migrations, lexical rebuild and
+provisioning. The guard records safe diagnostic fields during COMMIT rather
+than raising from psycopg's notice callback. It enables transaction-local WARNING
+delivery immediately before COMMIT, so warning-suppressing session defaults
+cannot bypass detection. PostgreSQL 18's cancellation warning can use generic
+SQLSTATE `01000`; generic COMMIT warnings conservatively fail closed rather
+than relying on localized message matching. A canceled synchronous wait can
+return a warning **after local commit**; it must not release a success receipt.
+Normal transaction-body errors still roll back. Task cancellation still
+propagates cancellation, not a success or a promise of rollback.
+Nested savepoints are not independent durability boundaries. Guarded connections
+must not be shared concurrently or committed manually; pipeline mode is rejected
+because queued diagnostics cannot be attributed safely to COMMIT.
+
+Native API suppresses its buffered response and returns
+`503 {"code":"commit_outcome_unknown","request_id":"...","retryable":false}`.
+SDK/MCP/other Native mutation adapters report `outcome_unknown:true` and
+`retryable:false`, without echoing SQL, notice text or connection details.
+Administrative mutation CLIs exit 1 with
+`{"error":{"code":"commit_outcome_unknown","outcome_unknown":true}}`.
+Read-only snapshots remain observations, not uncertain mutations.
+
+Workers stop on an unconfirmed commit: they do not dispatch a provider after
+an uncertain claim/reservation, record a compensating job failure after uncertain
+publication, or continue the daemon retry loop. A provider already in flight
+when its heartbeat fails is canceled locally; this does **not** prove external
+execution or billing stopped. No lease, source permission or service restart
+is automatically authorized by this error. Keep any external supervisor's
+automatic restart disabled until reconciliation is complete.
+
+Keep the original operation identity, exact payload and idempotency key for
+operator reconciliation. Inspect the authoritative primary's receipt/job/source
+cursor before deciding on any explicit recovery. A local row or same-key replay
+only proves local state: a read-only replay may generate no WAL and does not
+re-establish synchronous durability for an earlier canceled commit. Do not
+change keys, blindly rerun migrations/provisioning, execute effects again, or
+infer that promotion is safe. Replication policy, fencing and the chosen recovery
+target require separate evidence. This guard does not establish production
+RPO/RTO or change the HA lab's `commit_timeout_qualified:false`.
+Statement timeout alone is not a reliable bound on PostgreSQL's synchronous
+COMMIT wait. The explicit-cancellation regression observes `SyncRep` before
+canceling its target backend; the acknowledgement deadline below does not need
+server cancellation. No existing production timeout is increased or disabled.
+
+### COMMIT acknowledgement deadline
+
+Every guarded outer COMMIT has a fixed **5-second application acknowledgement
+budget**, separate from PostgreSQL's statement and lock timeouts. It starts
+immediately before COMMIT, after transaction-body work and warning-visibility
+preparation. It is not a five-second request, transaction-body, migration or
+provider deadline. Nested savepoints are not separate commits.
+If deadline setup fails before COMMIT, the guard rolls back and reports the
+existing dependency failure, not an attempted or unknown commit.
+
+Expiry interrupts the exact client connection without requiring a cancellation
+request to reach the server. It returns the existing `commit_outcome_unknown`,
+never an ordinary retryable dependency failure or an asserted rollback. An
+acknowledgement processed after expiry cannot turn that result into success.
+Only the owning thread/task disposes of libpq state; deadline cleanup must finish
+before connection reuse. Successful commits do not leave a watchdog capable of
+interrupting a later transaction.
+
+Disconnecting does not prove that the PostgreSQL backend stopped, released its
+locks, rolled back or replicated. The local change may already be committed.
+Keep the same operator-reconciliation procedure and leave automatic worker
+restart disabled. The API does not install a cluster-wide circuit breaker:
+operators must separately control admission and the authoritative recovery target.
+The isolated SyncRep regression measures the client deadline first, then tears
+down its named test backend to inspect persisted rows. That teardown is not a
+product action or part of the measured five-second exit.
+
+This is a best-effort local wait budget under a responsive host, not a hard
+real-time guarantee during process suspension, resource starvation or OS failure.
+External task cancellation remains cancellation, and the driver's separate
+cancel-channel cleanup may have its own wait. Request-body reads, connection/
+admission waits, transaction statements and response delivery retain their
+existing separate limits, additionally bounded for Native HTTP by the request
+deadline below. Partition/rejoin qualification remains open. No
+`synchronous_commit` downgrade, failover, effect
+reexecution or service restart is performed.
+
+### Native request deadline
+
+Every `/v1/` HTTP request has a fixed **30-second application lifecycle budget**
+starting at middleware entry. **The first 29 seconds** cover authentication,
+body reception, connection/principal lookup, the tenant admission barrier,
+handler queries, guarded COMMIT and successful response delivery. The final
+**one second is reserved for a sanitized error response**, with the same
+absolute endpoint; no phase resets the budget. Existing ten-second body/send
+limits and five-second database/COMMIT limits remain shorter independent caps.
+`/healthz`, `/readyz`, startup, administrative commands and workers do not gain
+this HTTP deadline. Capabilities advertise the request budget and reserve.
+
+On expiry the owning event-loop thread closes only that request's registered
+database connection before cancelling its task. It does not wait for a separate
+PostgreSQL cancel connection or leave a background request running. Registration
+starts immediately after connection establishment, before principal lookup or
+admission. Cleanup removes the timer and connection association; a completed
+request cannot interrupt the next request. Checks before COMMIT and each send
+also reject late continuations when the timer has not yet been dispatched.
+A connection-disposal failure is logged explicitly; timely driver cleanup
+cannot then be guaranteed.
+
+Before COMMIT is attempted, expiry can return `503 request_deadline_exceeded`
+with `retryable:true`. During COMMIT, or after acknowledgement but before any
+response attempt, it returns `503 commit_outcome_unknown`, `retryable:false`.
+This prevents a locally committed mutation from looking like a retryable
+pre-commit failure. Native mutation adapters remain conservatively
+`outcome_unknown:true` on 5xx and never automatically retry. Read adapters do
+not claim a mutation occurred. External task cancellation still propagates
+as cancellation, not a manufactured timeout response.
+
+Once any response send has started, expiry aborts delivery without writing a
+second status or replacement body. Even ordinary authentication/error responses
+are bounded; the reserved error send cannot extend past the absolute endpoint.
+An unavailable or stalled transport may receive no complete error body.
+Logs use fixed codes/request IDs, not SQL, credentials or memory payloads.
+Commit timing is recorded only after acknowledgement, independently of whether
+the complete HTTP response reaches the caller.
+
+This is a cooperative application bound on a responsive event loop, **not an
+end-to-end network SLA or hard real-time guarantee**. Reverse-proxy queues,
+client-side deadlines and synchronous blocking code/telemetry remain outside
+that guarantee. Native SDK transport limits may expire earlier and still mean
+an uncertain mutation. Disconnect never proves backend termination, lock
+release, rollback, replication or safe failover. Continue operator reconciliation;
+do not automatically restart workers, promote replicas or replay effects.
+For example, an admission backend may still be waiting for its advisory lock
+after the client deadline has returned; its later cleanup is a separate observation.
+
+M5 still needs a declared production topology/load profile, independent media,
+production partition/failover and commit-outcome handling, monitoring/alert retention,
+embedding-space migration, upgrade rehearsal and verified backup expiration.
+The current v7 graph recipe uses schema 23 without changing workload or
+thresholds. `examples/graph-resource-profile-m5-v6.json` preserves schema 22,
+`examples/graph-resource-profile-m5-v5.json` preserves the schema-21
+development recipe, and `examples/graph-resource-profile-m4-v4.1.json` and
+`examples/graph-resource-profile-m4-v4.json` preserve the published M4
+`v0.3.1` and `v0.3.0` recipes. Historical measurements do not qualify v7.
+
 ## M4 durable source-access coordinator
 
 The release identity is **0.3.1 / API v1 / schema 21**, stage
@@ -373,8 +958,9 @@ reconciled. General source-authority history replay remains separate work.
 
 The schema-21 graph resource recipe has a new release identity and no
 historical measurements are relabeled. The `v0.3.1` release recipe is
-`M4-bounded-native-graph-v4.1`, digest
-`f6385353f5364cc3db6a2d2a688f0356533e077de9e999271d364535bd86fa16`;
+`M4-bounded-native-graph-v4.1`, retained as
+`examples/graph-resource-profile-m4-v4.1.json` (digest
+`f6385353f5364cc3db6a2d2a688f0356533e077de9e999271d364535bd86fa16`);
 its workloads and thresholds are unchanged. The `v0.3.0` (`a869629`) recipe is
 retained separately as `examples/graph-resource-profile-m4-v4.json` (digest
 `cba4b77ce48090e5e675406fd3a26d6d1f4be1a8efbaa7837f4a1cd76f0aff55`), and the
@@ -2531,6 +3117,13 @@ restart without a position, and a former head's `known_until` may close.
 Reconcile the original mutation using its original idempotency key/body; never
 automatically refresh an expected revision or generate a replacement key.
 
+The current query materializes the bounded revision page before looking up
+relation metadata, restricting targets and evidence to those page ordinals.
+Evidence and referenced episode sets are materialized before aggregation. This prevents
+repeated RLS-protected scans of the full history without increasing the
+five-second statement timeout. The lookahead row and whole-page validation
+semantics are unchanged; values and evidence quotes remain unfetched.
+
 Every page applies current ACL/source/deletion checks and the existing tenant
 response-delivery/drain barrier. Missing/gapped selected metadata or no readable
 evidence fails the **whole page** with `409 assertion_invalidated`; missing
@@ -2702,6 +3295,210 @@ source + two checkpoints → head sequence 2 / historical GET sequence 1 →
 source purge `object_count: 3` → head `409 checkpoint_invalidated`.
 See [the contract](../STATUS.md#checkpoint-head-lookup),
 [ADR 0018](../adr/0018-checkpoint-head.md), and [verified evidence](../STATUS.md#v0018--schema-10).
+
+## Lexical query planning
+
+`GET /v1/capabilities` advertises `lexical_query`, format
+`pgag-lexical-query-v1`. This describes the **existing** lexical predicate and
+the lexical branch of hybrid retrieval: `plainto_tsquery('simple', ...)` joins
+its resulting lexemes with AND. `simple-v1` has no English stemming or automatic
+question-word removal. The Japanese profile first segments Japanese runs with
+Janome and then uses the same simple dictionary. Quoting, `OR`, `NOT` and
+wildcards do not enable operators. A nonempty punctuation-only query matches
+nothing; an empty/whitespace query retains explicit authorized browsing.
+
+`lexical_query` retains that legacy contract. `lexical_query_profiles` additionally
+maps each selectable profile to its contract; `en-snowball-v1` uses
+`pgag-lexical-query-v2`, `pg_catalog.english` stemming and stop-word removal
+before AND matching. Pass the profile to `lexical_query_contract(profile)` or
+`lexical_query_prompt(question, profile)`; do not apply the legacy literal
+guidance to English stemming.
+
+Profile-aware guidance appears in Native/OpenAPI and hook query descriptions
+and the MCP recall tool. Existing string queries remain accepted with the same
+4,096-character limit, ranking, RLS, temporal eligibility, deletion checks and
+byte budgets. There is no server-side LLM, automatic rewrite, query broadening,
+retry or empty-query fallback.
+
+Callers can use the provider-neutral planner:
+
+```python
+from pg_agmemory.models import Recall
+from pg_agmemory.query_planning import (
+    lexical_query_prompt, parse_lexical_query_plan,
+)
+
+prompt = lexical_query_prompt(question, search_profile="simple-v1")
+# Obtain model_response from the explicitly selected generation provider.
+plan = parse_lexical_query_plan(model_response)
+request = Recall(
+    query=plan.query, scope_ids=[scope_id], purpose="agent-memory",
+    search_profile="simple-v1",
+)
+result = await client.recall(request)
+```
+
+Choose the Japanese profile explicitly for Japanese queries. Validate the
+actual server's advertised contract at integration startup; the revised
+evaluation additionally checks it before a destructive fixture operation.
+`LexicalQueryPlan` accepts 1–3 distinct whitespace-free terms of at most 64
+characters each. The terms are literal chunks, not necessarily single
+PostgreSQL lexemes. Compilation joins them with spaces; it never substitutes
+an answer value or changes the model/provider. Empty, duplicate, malformed,
+nonfinite and extra-field plans fail explicitly rather than browsing all memory.
+The caller remains responsible for term selection: without stemming or vector
+retrieval, a different word form or synonym can still miss the intended event.
+
+### Bounded follow-up and retention review
+
+`pg_agmemory.bounded_recall` is an **opt-in caller workflow**, not a new server
+search mode. `SearchPlan` contains up to two literal queries. With the default
+`planning_schedule="batched-v1"`, the caller may run at most two planning
+rounds, four search requests and one final
+required-reference validation, with at most eight merged items and an
+8,000-byte Native context budget. Round two sees only previously retrieved,
+admitted evidence and the issued query history; it may follow an observed
+reference or propose another explicit query. An empty follow-up *plan* stops
+searching; no empty search query or unbounded browse is generated.
+
+By default, `BoundedRecall` requires caller-pinned `as_of` and `known_at`. Scope, filters,
+profile, mode and budget stay fixed across requests. It rejects conflicting
+items, duplicated queries, out-of-order responses and observed access/deletion
+epoch changes. Whole-item merging is bounded and any truncation is explicit.
+Before exposing answer context, nonempty results are fetched again with exact
+required references and `max_items` equal to their count: this is reference
+validation, not optional browsing. Missing, deleted or no-longer-authorized
+references fail rather than falling back to cached evidence. Current
+authorization/deletion still apply to the selected temporal bounds.
+This does not retract evidence legitimately delivered before a later revocation.
+
+For server-resolved current temporal selection, explicitly choose
+`temporal_selection="server-current-v1"` with both initial bounds omitted.
+The first actual search must contain exactly one query. The helper requests
+`include_temporal_bounds=true`, validates the returned `temporal_bounds` pair
+before admitting any items, and adopts it even for an empty result. Subsequent
+searches and final required-reference validation reuse and verify the same pair.
+Issued requests are not retroactively mutated. A new post-write inventory pass
+likewise starts with an existing required-reference read with omitted bounds,
+then pins subsequent singleton reads to that response; no clock-probe request,
+sleep, retry or guessed future timestamp is needed.
+
+The SDK requires the cached `recall_temporal_bounds_v1` capability, obtained in
+its normal startup exchange. Default request JSON omits the false opt-in flag;
+default response JSON omits `temporal_bounds`, not other existing null fields.
+The server returns the exact already-resolved query parameters, including on
+empty results. Missing, malformed or mismatched opted-in bounds fail closed.
+Microseconds and independent `as_of`/`known_at` axes are preserved.
+These bounds are **selection predicates, not an MVCC snapshot or commit
+watermark**: a transaction stamped before the pin can commit afterward.
+Equal bounds alone therefore do not freeze visibility or replace final
+reference validation, epoch checks or pending exclusions.
+
+Evidence selection is explicit. The default `first-admitted-v1` preserves the
+earlier v3 behavior, including its inability to replace a full context.
+`evidence_selection="round-robin-v1"` retains at most four validated result
+lists of eight items each. It visits follow-up-round lists before initial-round
+lists, preserving issued query order within each round and Native result order
+within each list. Each list contributes its next distinct, non-excluded item
+in turn; whole items that cannot fit are skipped with truncation reported.
+The selected set is rebuilt after each response and stays within the original
+item/byte limits. Duplicates do not consume extra context slots; failure and
+completion clear the candidate pool. This is deterministic selection diversity,
+not semantic reranking, a guarantee of relevance or an extra model/search call.
+Every final selected reference still requires fresh Native validation.
+
+Planning instructions are selected independently. `search_prompt` defaults to
+`planner_policy="literal-v1"`, preserving the existing v3/v4 prompt.
+Opt-in `planner_policy="discovery-v2"` asks the chosen model to distinguish the
+requested relation/action/intent from repeated topic-only matches and use
+complementary qualified queries. It permits limited morphological alternatives
+of question/observed cues as explicit search hypotheses, not evidence of facts.
+Names and identifiers stay literal; invented entities, routes, answer values
+and arbitrary synonyms remain forbidden by the prompt. A retrieved first-hop
+reference may be followed without repeating an anchor absent from the endpoint.
+The JSON parser validates shape and literal-query limits, not semantic fidelity
+to this guidance. No stemming, expansion, relevance oracle, retry or extra
+search is performed by the helper/server, and discovery quality is not guaranteed.
+The same whole-item 8,000-byte planning-prompt bound applies to every policy.
+
+`planning_schedule="sequential-v1"` instead enforces up to **four rounds of
+one query each**, stopping on an empty plan after the first round. The next
+model plan sees the latest admitted evidence and `planning_feedback`:
+validated query, returned/eligible item counts and truncation, without the
+content or IDs of excluded items. Feedback is bounded, defensively copied,
+unavailable while a response is pending and cleared on failure/completion.
+It reports retrieval counts, not relevance or answer sufficiency.
+
+Use `planner_policy="sequential-v3"` with that feedback and the actual query
+history. Its instructions ask for qualifier removal after empty results and
+observed-hop completion before answering; this is guidance, not automatic
+rewriting or semantic validation. Four Native searches, one final read,
+32 candidate entries and eight selected items / 8,000 bytes remain the limits.
+The planning-call ceiling explicitly increases from two to four. Early
+stopping can reduce actual calls, but does not promise lower latency/cost.
+Old schedules and rendered literal-v1/discovery-v2 prompts remain unchanged.
+
+The SDK remains the transport; a chosen model only produces plans.
+This example explicitly selects the sequential schedule:
+
+```python
+from pg_agmemory.bounded_recall import (
+    BoundedRecall, parse_search_plan, search_prompt,
+)
+
+# base_request is lexical, with trusted scopes/filters, <=8 items and pinned times.
+search = BoundedRecall(
+    base_request,
+    excluded_memory_ids=review.excluded_memory_ids,
+    evidence_selection="round-robin-v1",
+    planning_schedule="sequential-v1",
+)
+for round_number in (1, 2, 3, 4):
+    prompt = search_prompt(
+        question, base_request.search_profile,
+        items=search.planning_items, previous_queries=search.queries,
+        round_number=round_number,
+        planner_policy="sequential-v3", search_feedback=search.planning_feedback,
+    )
+    raw = await selected_model(prompt)
+    plan = parse_search_plan(raw, allow_empty=round_number > 1)
+    requests = search.requests(plan)
+    if not requests:
+        break
+    for request in requests:
+        search.record(request, await client.recall(request))
+final_request = search.final_request()
+result = search.finish(await client.recall(final_request) if final_request else None)
+```
+
+`pg_agmemory.retention_review.review_retention(observed_refs, proposed_forget_ids)`
+turns model suggestions into a **pending review**, never a `Forget` request.
+`purge_authorized` is always false. Pending IDs can be excluded from this
+workflow's context, including through `exclude_pending_result` for one-query
+callers; their Native rows remain present and readable to authorized callers.
+Filtered projections mark incomplete/truncated coverage and preserve the
+server's epochs. This is not server-wide suppression, successful forgetting,
+backup erasure, durable review-queue storage or a new authorization boundary.
+The caller must persist/reconcile pending reviews and derive any later explicit
+deletion approval independently of model output, using existing Native
+authorization and deletion semantics. Existing authorized `forget` remains
+available; this helper does not globally restrict other clients.
+
+The evaluation policy `review-v1` records proposal quality separately from
+physical deletion. It performs no Native purge; deferred proposals, including
+wrong proposals, remain visible in the report. A zero purge count must not be
+presented as perfect deletion quality. Only the owned disposable lab is
+destroyed during ordinary operator cleanup.
+The evaluator's `bounded-lexical-v4` selects round-robin admission and defaults
+to `review-v1`; `bounded-lexical-v3` retains first-admitted admission.
+`bounded-lexical-v5` keeps round-robin admission and review but explicitly selects
+the discovery-v2 planner; v3/v4 keep literal-v1. These retain the
+two-round/four-search/one-validation and 120-model-call bounds.
+`bounded-lexical-v6` selects sequential-v1/sequential-v3 with round-robin and
+review; its ceiling is **160 model calls** for the same twenty-case evaluation
+(up to four plans plus retention, answer and two controls per case).
+Early stop makes actual counts variable. The host and guest both enforce
+the selected ceiling; old defaults and policy budgets are not raised.
 
 ## Exact structured recall filters
 
@@ -4174,7 +4971,7 @@ registered host plugin. No Copilot/Claude/Codex integration is claimed.
    | `PGAG_HOOK_PURPOSE` | Default `implicit_context`; 1–256 characters |
    | `PGAG_HOOK_TOKEN_BUDGET` | Default `2000`; integer 64–2,000 **UTF-8 bytes, not model tokens** |
    | `PGAG_HOOK_MAX_ITEMS` | Default `20`; integer 1–20 |
-   | `PGAG_HOOK_SEARCH_PROFILE` | Default `simple-v1`; opt in explicitly to `ja-janome-0.5.0-v1` |
+   | `PGAG_HOOK_SEARCH_PROFILE` | Default `simple-v1`; explicitly opt in to `ja-janome-0.5.0-v1` or `en-snowball-v1` |
    | `PGAG_HOOK_TIMEOUT_SECONDS` | Default `2.0`; finite 0.1–20 seconds |
 
    URL, token, and scope IDs are **all required**. Shared `NativeSettings` also
@@ -4480,6 +5277,34 @@ The new runtime's refusal of schema mismatches does not protect old processes.
 
 ## Lexical profile and reindex operations
 
+For English inflection matching, explicitly set `search_profile: "en-snowball-v1"`.
+Both the stored projection and query use PostgreSQL `pg_catalog.english`
+(English Snowball with its English stop words). For example, `approve` can
+match `approval`, and `run` can match `running`; this is not synonym or semantic
+search and does not promise arbitrary morphological equivalence.
+Matching still ANDs all remaining query lexemes. Stop-word-only or
+punctuation-only nonempty queries return no lexical matches, never automatic
+browse; explicitly supplied required refs retain their separate contract.
+Identifiers and names can also be stemmed or dropped as stop words: retain
+`simple-v1` when literal lexemes matter. Evidence content itself is unchanged.
+The PostgreSQL configuration/dictionary is part of the deployment dependency;
+changing its definitions requires explicit profile/version management and
+reindexing, not a silent reuse of this profile identity.
+
+Missing authorized, time-eligible English projections report
+`lexical_incomplete`, with the same canonical browse/required-reference behavior
+as Japanese. No simple fallback or repair worker is added. For offline repair:
+
+```bash
+pg-agmemory reindex-lexical --profile en-snowball-v1
+```
+
+It requires the administrator DSN and rebuilds only the selected profile across
+all tenants, retaining Japanese rows. The no-flag reindex command still rebuilds
+only Japanese projections. Stop/drain writers and follow the maintenance
+precautions below. Scope, current ACL/source leases, history, purge, byte limits
+and final required-reference validation remain authoritative for either profile.
+
 Recall defaults to `search_profile: "simple-v1"`; explicitly request
 `"ja-janome-0.5.0-v1"` for Japanese-script surface/wakati segmentation. The
 response echoes the selected profile. Janome 0.5.0 uses bundled
@@ -4504,7 +5329,7 @@ as a deployment memory limit: request processing, concurrency, migration/rebuild
 and resource sizing are not qualified. See the bounded diagnostic observations
 in [ADR 0007](../adr/0007-japanese-fts.md#runtime-initialization-boundary).
 
-For the Japanese profile, missing currently authorized, requested-scope,
+For either projected profile, missing currently authorized, requested-scope,
 time-eligible projections set `coverage.lexical_incomplete: true` and
 `coverage.retrieval_complete: false`, regardless of query relevance or job state.
 Available matches may still return; in lexical mode an empty query browses canonical items even

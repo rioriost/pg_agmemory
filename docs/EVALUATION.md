@@ -2,6 +2,1801 @@
 
 [日本語](EVALUATION-jp.md)
 
+## 300-second presentation comparison: retention observed, adoption unresolved
+
+The separately approved [300-second comparison](../examples/development-maintenance-presentation-300s-result.json)
+completed all eight calls with GPT-6 Astra/high and Copilot CLI 1.0.90.
+One named assessor completed an initial pass and one masked consistency pass;
+both full tables were sealed before unmasking. **The candidate was
+supported-complete on 4/4 known inputs; the baseline on 3/4.** The remaining
+baseline response failed actual-v3 mechanical validation
+(`invalid_memory_decision`); it was not assigned a fabricated semantic grade.
+Subsequent [offline diagnosis](DEVELOPMENT_EVALUATION_PLAN.md#offline-diagnosis-of-the-rejected-response)
+identified a 257-byte fact against the explicit 256-UTF-8-byte limit.
+The complete decision was rejected before assertion writes; no answer was
+shortened, repaired or regraded.
+
+| Presentation | Supported-complete / 4 | Exact reported model nano-AIU |
+|---|---:|---:|
+| Unchanged baseline | 3/4 | `116520750000.000004` |
+| Lossless raw-transcript suffix | 4/4 | `120183250000.000004` |
+
+The frozen engineering screen returned **`INCONCLUSIVE`**. It requires all
+four pairs to be supported-complete on both sides; only three qualify.
+No favorable-subset speed comparison was substituted, and the candidate
+remains unadopted. The observed difference is not a population success rate
+or evidence of usefulness in later development work.
+
+All 15 applicable meaning atoms and 156 material claims across 41 proposals
+in the seven valid responses were rated preserved/supported. These are
+coverage counts, not independent trials. No verdict changed in the consistency
+pass; one assessor-written schema description and rationale were corrected.
+The assessor's prior exposure to historical rubric metadata was disclosed
+and prospectively accepted. Neither pass reported new recognition/exposure
+or a rubric defect; task-blindness and all-component independence are not
+claimed. The parent checked bindings and aggregation, not a second semantic grade.
+
+Exact reported usage totaled **236,704,000,000.000008 nano-AIU**, including
+the rejected response and excluding preparation/review assistant usage.
+All eight transports completed within 300 seconds; 31 registered local
+children closed and fresh owned-guest absence was recorded. This separate,
+post-timeout-adapted run changed the CLI and waiting policy, so completion
+cannot be attributed to the longer deadline. The historical incomplete
+result below remains unchanged; both it and this attempt have consumed
+their permissions. No further model run is authorized.
+
+The [next-study proposal](DEVELOPMENT_EVALUATION_PLAN.md#next-study-proposal-observe-one-complete-development-memory-lifecycle)
+reduces the development experiment to one fresh project, two milestones and
+three arms, prioritizing actual later work. Its six work slots and at most
+42 core model admissions are an offline feasibility design, not an approved
+run. The proposed `600000000000`-nano-AIU postpaid stop and the existing
+runner's mandatory-canary policy still need explicit resolution.
+
+## Maintenance presentation comparison: interrupted, no adoption decision
+
+The [known-input presentation comparison](../examples/development-maintenance-presentation-result.json)
+ended before all eight scheduled calls completed. It compared complete
+maintenance decisions using the existing prompt and one lossless raw-transcript
+suffix, without supplying the required selections. GPT-6 Astra/high and the
+pinned Copilot CLI 1.0.89 ran three calls: two passed transport and actual-v3
+mechanical validation, the third reached the original 150-second model deadline,
+and the remaining five were not run.
+
+**Two mechanically valid responses are not two semantic successes.** The fixed
+method permits masked semantic assessment only after a technically complete
+eight-call run. No semantic ratings, paired speed/cost contrast or engineering
+screen were produced. The candidate remains unadopted; development-memory
+usefulness and a remedy for maintenance timeouts remain unestablished.
+
+The exact known model-usage subtotal is **56,473,500,000 nano-AIU** for the first
+two calls. The interrupted call has no usable model-specific usage, so admitted
+and scheduled totals remain unknown. Its top-level zero counters are not
+evidence of zero cost. Unknown usage stopped admission before the known subtotal
+reached the 400,000,000,000-nano-AIU postpaid threshold. That threshold is not an
+invoice cap, and preparation/review assistant usage is separate.
+
+Two earlier, separately approved attempts stopped before inference: a
+production guest-name rejection, then effective CLI version drift despite an
+unchanged launcher hash. Their consumed permissions and zero-model outcomes
+remain separate; neither fills missing slots in the third attempt. The later
+CLI fix bound the installed package directly and disabled automatic updates
+for those processes. It enabled actual calls but did not prevent the timeout.
+
+All 207 terminal files were bound before interpretation. The parent reconciled
+the original numeric usage, all eight slots, 23 child exit/close records and
+fresh owned-guest absence. The timed-out child exited zero after SIGTERM;
+the recorded timeout remained a failure. Cleanup completed within the earlier
+of the component deadlines. The linked JSON preserves all slot outcomes and
+evidence hashes without publishing raw answers or logs.
+
+An independent post-terminal review found no material reporting defects in
+the audited draft. It reconciled selected original usage and closure evidence,
+not the full terminal tree or pre-live qualification. The reviewer was
+independent of the draft author and executor but received the parent's outcome
+summary. Its optional clarification is reflected in the JSON: API duration
+comes from the reported root duration; cost, tokens and request counters use
+the requested-model family. Recorded local closure does not establish closure
+of unregistered or provider-side work. This review did not grade answers or
+grant execution authority.
+
+The user subsequently selected a **300-second maximum response wait for
+offline design**, recorded separately in the
+[prospective timing policy](DEVELOPMENT_EVALUATION_PLAN.md#300-second-response-policy-offline-design-only).
+That design uses a 270-second inner model timer within the original-invoke
+300-second response window, with a separate 15-second cleanup allowance.
+A separate independent review accepted the design with open implementation,
+qualification and authorization gates. The subsequent
+[core implementation](DEVELOPMENT_EVALUATION_PLAN.md#opt-in-300-second-core-implementation)
+adds an explicit bridge/transport profile, preserving the old defaults and
+actively cancelling at the original host deadline even if wall time moves
+backwards. A separate
+[offline-only runner](DEVELOPMENT_EVALUATION_PLAN.md#300-second-offline-runner-integration)
+now integrates the policy and preserves complete and stopped synthetic
+eight-slot scenarios. This does not qualify the installed tools, actual oracle
+or live runtime, and no completion improvement is established.
+This result does not authorize a retry,
+remaining-slot continuation or sixth study; latency-design approval is not
+a new paid-attempt approval.
+
+On 2026-10-01, the user separately approved additional paid inference.
+[Current-runtime preparation](DEVELOPMENT_EVALUATION_PLAN.md#additional-paid-approval-and-current-runtime-preparation)
+has qualified Copilot CLI 1.0.90 metadata startup and the actual-v3 oracle
+with model admission disabled. The one owned guest was removed with fresh
+absence and recorded process closure. An independent prospective review
+accepted the approval's bounded one-attempt interpretation and the new
+assessor's disclosed source awareness; the unchanged rubric/procedure and a
+fresh private masking commitment are fixed. The scope remains one fresh
+eight-slot comparison under the 400,000,000,000-nano-AIU postpaid threshold,
+not continuation of the stopped prefix or an invoice cap. A separately
+bound live-capable runner is now implemented, with one further version-only
+metadata check and no additional guest during preparation. Independent exact
+dispatch review and parent actual-file inspection subsequently passed.
+That comparison and its two-pass masked assessment are now complete, as
+reported [above](#300-second-presentation-comparison-retention-observed-adoption-unresolved).
+Its separate evidence does not fill the historical missing slots.
+
+## Maintenance interface probe: both correct, no integration benefit
+
+The separately authorized [synthetic comparison](../examples/development-maintenance-interface-result.json)
+completed all twelve calls with GPT-6 Astra/high and Copilot CLI 1.0.88.
+It compared the existing `span_v3` Unicode-code-point offsets with one frozen,
+unadopted `exact-boundary-anchors-v1` selector. Required selections were supplied;
+this measured **encoding compliance, not memory usefulness in development work**.
+There were six fixed paired conditions, one fresh CLI process per call, one call
+in flight, and no canary, provider-readiness probe or automatic retry.
+
+| Interface | Supported-complete / 6 | Exact reported model nano-AIU | Total answer UTF-8 bytes |
+|---|---:|---:|---:|
+| Existing offsets | 6/6 | `39660500000.000001` | 1,938 |
+| Anchor selector | 6/6 | `42119250000` | 2,896 |
+
+All **46 required actions and 44 evidence-bearing actions matched**. All calls
+had complete usable accounting; the exact total was `81779750000.000001`
+nano-AIU, below the `100000000000` threshold. Reported API requests total
+twelve, not a verified count of provider-internal requests. Preparation-assistant
+usage is separate, and nano-AIU is not a verified monetary invoice.
+
+The selector used approximately **6.2% more reported model usage**. The median
+of the six paired selector/offset transport-time ratios was **1.00934**, with
+a maximum of **1.39654**. Every selector answer was larger. The JSON retains
+every call's time, bytes and cost, not only favorable pairs. Transport includes
+local CLI startup and bridge scheduling; it is not provider-only latency.
+
+The predeclared integration-review screen required at least five selector
+successes **and at least two more than the baseline**, no paired regression,
+at least three both-correct pairs, and fixed latency/cost guards. Only the
+required correctness gain failed: both interfaces reached 6/6. This establishes
+**no demonstrated benefit for the fixed integration objective**, not statistical
+equivalence or general superiority. It does not authorize harder replacement
+fixtures, more repetitions, automatic adoption or a sixth memory study.
+
+An earlier outer launch failed before claim or preflight because the selected
+risk receipt had mode `0644`; the private reader correctly rejected it.
+There were zero model calls and twelve unrun slots in that preserved launch.
+After new explicit user approval and a new one-attempt authorization, the
+completed attempt selected an existing `0600` byte-identical copy. Neither
+the original file permissions nor the consumed first authorization were reused
+or rewritten. This was a lead input-selection and dispatch-review gap, not a
+model failure.
+
+The successful attempt used an explicitly bound **uncommitted source overlay**
+on `1cd8100`, including the optional synchronous
+[`beforePublish` guard](DEVELOPMENT_EVALUATION_PLAN.md#prospective-request-publication-guard).
+Its method, inputs and order were fixed in session evidence before inference,
+not in a publicly timestamped preregistration. All 478 terminal files were bound
+before reading outcomes; 39 tracked children, including twelve model CLI
+processes, acknowledged exit and close, and the owned oracle guest has an
+absence receipt. The linked artifact is a sanitized summary with hashes of
+retained private evidence, **not a release of raw logs or container inventories**.
+The historical-memory comparison below remains incomplete.
+
+The independent post-terminal receipt audit passed. Its auditor is independent
+of runner/selector authorship, not fixture/oracle authorship or prior-study
+exposure; no new oracle execution or regrade occurred. Failed audit checks
+remain retained. One nonblocking observation is a wrapper cleanup-deadline
+field **38 ms later** than the coordinator's: all wrapper children had already
+closed, and actual cleanup finished within the original allowance in **392 ms**.
+The fields are not identical, and future timeout paths are not requalified here.
+Two slots also contain an extra empty native assistant message before their
+single final answer; message counts are not admission or provider-request counts.
+
+## Fifth study: another interruption before historical-memory evaluation
+
+The [v5 preregistration](../examples/development-memory-pilot-v5-manifest.json)
+was published in `5ca0965` before one separately authorized attempt on frozen
+source `ddb154e`, with GPT-6 Astra/high and unchanged budgets. The
+[audited result](../examples/development-memory-pilot-v5-result.json)
+preserves **four graded M1 successes, one valid captured-but-ungraded
+submission, and thirteen globally unrun slots**.
+
+| Arm | Successful slots / 6 | Captured, ungraded unknown | Unrun slots |
+|---|---:|---:|---:|
+| No memory | 1 | 0 | 5 |
+| Fixed handoff | 2 | 0 | 4 |
+| pg_agmemory | 1 | 1 | 4 |
+
+Of 144 scheduled checks, **32 passed, eight are ungraded unknown and 104
+were unrun**. There were no graded candidate failures. All M2/M3 work and
+all 24 scheduled history-only arm checks were unrun. The eight underlying
+history-only cases repeat **two primary decisions**, four cases each.
+This is not a completed memory-transfer, usefulness or superiority comparison.
+
+Invocation **27**, PG `memory_decision` after the second project's M1
+submission, reached the **150-second bridge deadline mid-stream**.
+There were 179 reasoning-delta events but no completed assistant answer or
+model usage. The original `copilot_timeout` propagated with its receipt
+alongside `failed_transport_accounting`. The new process receipt records
+one local TERM request, actual CLI exit **0**, and acknowledged close;
+no KILL or close-wait expiry occurred. Neither actual exit zero nor CLI
+stdout's exit-zero field establishes successful model completion or
+complete billing. Provider-side cause and interrupted-call usage are unknown.
+The CLI's `user_initiated` cancellation label is not evidence of human rescue.
+
+Two handoffs retained **2,017 / 1,813 UTF-8 bytes**, respectively four of
+four and four of five proposed items. The omitted item was a current tool
+reminder, not a historical decision. The first PG boundary committed and
+read back six assertions: one decision-bearing, three other current task
+requirements and two scoped current tool reminders. The interrupted PG
+boundary recorded its source observation but no validated proposal or
+retained assertion state. Nothing reached later work. Native verification
+reads are not later retrieval; their serialized context-pack byte counts
+are distinct from plain work/handoff text bytes.
+
+There were **27 admissions: six canary, seventeen work, two handoff and two
+memory-decision; zero planning**. Twenty-six calls reported API usage; one
+remains unknown. The exact known model-level nano-AIU subtotal is
+`248534250000.0000035`; the exact raw top-level sum and original JS subtotal
+are `248534250000`, a difference of `-0.0000035` for original minus model.
+The interrupted call's raw top-level zero is not accounted usage.
+Full-attempt totals remain unknown; no dollar conversion is claimed.
+The evaluator reports 723.05 seconds, not a separately measured total
+supervisor duration.
+
+All 308 terminal files were sealed before unblinding. The outcome/memory
+audit reconciled 2,748 successful matrix/supplement assertions; the separate
+accounting/process audit reconciled 4,592 checks, with no unresolved defects.
+These are not independent experimental observations. Five outcome-auditor
+tooling failures and the pre-live author/audit corrections remain disclosed.
+All forty owned containers have absence receipts and all three bridges
+acknowledged exit. Supervisor-start, individual preflight-duration,
+final-inventory and seal timestamps were not retained; no exact values
+are reconstructed for them.
+
+The [pack](../examples/development-memory-pilot-v5-pack.json) and
+[witnesses](../examples/development-memory-pilot-v5-history-witnesses.json)
+are byte-identical to the qualified originals. Earlier results and the
+preregistration remain unchanged. This repeated interruption limits the
+configured whole pipeline's reliability; it does not establish a PostgreSQL
+storage failure or a memory-quality result. Diagnostics improved
+observability, not completion. **No retry or sixth study is authorized
+automatically**; another live attempt requires a new method go/no-go.
+
+## Fourth study: interrupted before historical-memory evaluation
+
+The [v4 preregistration](../examples/development-memory-pilot-v4-manifest.json)
+was published in `610cae4` before the single live attempt on frozen source
+`67b6d5c`. It used `development-work-v2`, `development-maintenance-v3` and
+`development-retrieval-v2`, with GPT-6 Astra/high and unchanged budgets.
+The [audited result](../examples/development-memory-pilot-v4-result.json)
+preserves the failed attempt: **four graded successes, one valid submitted
+artifact left ungraded/unknown, and thirteen unrun slots**.
+
+| Arm | Graded successes / planned slots | Unknown slots | Unrun slots | Checks passed / evaluated | Unknown-ungraded checks | Unrun checks |
+|---|---:|---:|---:|---:|---:|---:|
+| No memory | 1/6 | 0 | 5 | 6/6 | 0 | 34 |
+| Fixed handoff | 2/6 | 0 | 4 | 12/12 | 0 | 28 |
+| pg_agmemory | 1/6 | 1 | 4 | 6/6 | 6 | 28 |
+
+Each arm had 40 scheduled checks. Across the study, **24 passed, six were
+unknown-ungraded and 90 were unrun**; unknown/unrun checks are not wrong
+candidate answers. These completion counts do not rank the arms. All graded
+checks were M1 current-information controls. Every M2/M3 slot and all 24
+scheduled history-only arm-case observations were unrun, so **no historical
+transfer, retrieval improvement or memory-usefulness comparison was observed**.
+The eight history-only cases repeat two unique decisions, not eight independent
+obligations.
+
+The 26th admission, a PG `memory_decision` call after the second project's M1
+submission, reached the bridge's **150-second deadline before its first token**.
+Its original error was `copilot_timeout`; unavailable usage was subsequently
+reported as `failed_transport_accounting`. Raw CLI stdout's `exitCode: 0`
+and zero-valued top-level metrics with empty model metrics do not establish a
+successful response or zero cost. The CLI's `user_initiated` cancellation label
+does not indicate a human intervention here: the bridge deadline fired and
+the supervisor received no stop request. The provider-side reason for the
+delay is unknown; this was not rejection of fractional accounting values.
+The framework did not retain the CLI child's OS exit/signal receipt, so it
+cannot be inferred from stdout.
+
+There were **26 admissions: 25 metered calls and one unknown**—six canaries,
+sixteen work calls, two handoff calls and two PG decision calls; no planning
+calls. Known model-level and top-level exact sums both equal
+**275,718,750,000 nano-AIU**, with zero difference from the original aggregate.
+The full-attempt request count and cost remain unknown, not 25 requests or
+that subtotal. Supervisor elapsed time was 940.455 seconds; overlapping phase
+intervals are reported separately rather than summed.
+
+Two handoff boundaries and one PG boundary completed; the other PG boundary
+was interrupted. Both handoffs retained four of five whole items within the
+2,048-byte cap (1,931 and 1,711 bytes). Six PG assertions were verified retained,
+but no subsequent task retrieved or received them. Retention is not evidence
+of delivery or causal use; no forgetting or provenance-endpoint trimming was
+exercised.
+
+The 249-file terminal evidence set was sealed before unblinding. Independent
+task-aware outcome/memory reconciliation and separate accounting/transport
+reconciliation found no unresolved defects; their tooling corrections are
+preserved separately from live outcomes. All 32 owned containers have absence
+receipts, and all three bridges acknowledged exit. There was no retry, task
+repair, artifact rescoring or deadline relaxation. The
+[pack](../examples/development-memory-pilot-v4-pack.json) and
+[counterfactual witnesses](../examples/development-memory-pilot-v4-history-witnesses.json)
+are released byte-identically to their preregistered originals and are no longer
+unseen tasks. Earlier results remain unchanged and are not pooled with this
+attempt. The result publication proposed preserving the underlying bridge error
+and adding explicit CLI process termination receipts. The separate offline
+follow-up below does not change that attempt.
+
+### Offline transport diagnostics after the fourth study
+
+A separate offline follow-up preserves an allowlisted `bridge_error` alongside
+the existing host failure classification and its originating admission receipt.
+The transport, controller and coordinator report the diagnostic without changing
+`failed_transport_accounting`, unknown usage, admission stopping or cleanup
+precedence. Unavailable or untrusted error text is not promoted to a cause;
+host diagnostic fields use `null`. Only the affected active slot receives the
+diagnostic, not the globally unrun slots. Canary failures have no active slot
+but retain their originating receipt.
+
+Each CLI invocation also has a private `call-*/process.json` receipt separating
+spawn/close observations, actual process exit code and signal, and locally
+requested termination. A request to send a signal is not proof of termination;
+stdout's result `exitCode` is not an OS process receipt. Missing or unacknowledged
+observations remain unknown. The receipt excludes prompts, command arguments,
+environment values and raw exception messages. Receipt-publication failure
+cannot turn into a successful response; it must preserve any earlier primary
+failure and report a safe secondary diagnostic explicitly.
+
+These are diagnostics, not a timeout remedy or a new evaluation: the 150-second
+deadline, two-second TERM-to-KILL escalation, bounded cleanup, no-retry policy,
+usage rules and work/memory protocols remain unchanged. Two seconds is not a
+guarantee of acknowledged process termination. After KILL, the bridge waits at
+most two further seconds for stdio close, within the existing response/cleanup
+bounds. If close remains unacknowledged, it records unknown observations and
+does not dispatch another queued call. The sealed v4 evidence and its published
+results are unchanged; this follow-up provides no new evidence of memory
+usefulness and does not authorize another live attempt.
+
+## Third study: a bounded memory-mechanism contrast, not general usefulness
+
+The separately [preregistered v3 study](../examples/development-memory-pilot-v3-manifest.json)
+ran once on frozen source `8e15286`, using `development-maintenance-v2`.
+Its [audited result](../examples/development-memory-pilot-v3-result.json)
+contains all eighteen executed slots and all 207 scheduled checks:
+**13 successful slots, four submitted-code failures and one work-protocol
+failure**. There were no infrastructure-unknown or unrun slots.
+All six M1 slots succeeded; subsequent outcomes are shown separately below.
+
+| Arm | Successful / planned slots | M2-M3 successes / planned | Checks passed / evaluated | History-only passed / evaluated | Memory-independent passed / evaluated |
+|---|---:|---:|---:|---:|---:|
+| No memory | 3/6 | 1/4 | 61/69 | 8/16 | 49/49 |
+| Fixed handoff | 5/6 | 3/4 | 61/69 | 12/16 | 45/49 |
+| pg_agmemory | 5/6 | 3/4 | 67/69 | 14/16 | 49/49 |
+
+All arms passed the four history-available checks. The history-only checks
+cover eight primary decisions: private counterfactual qualification established
+different correct outputs under consistent earlier histories with identical
+current visible information. This deliberately information-restricted design
+is **not equal-information reasoning or representative development work**.
+Semantic consistency remains an audited attestation, not a machine-proven fact.
+Checks and slots are correlated within only two project histories.
+
+**Successful delivery was not equivalent to successful work.** Handoff
+delivered all eight explicit history-only decisions. Its receipt-M3 agent
+attempted an unavailable `apply_patch` tool, then returned a valid-JSON recovery
+command of 8,457 bytes, exceeding the frozen 8,192-byte Command limit.
+The command was rejected as `invalid_action` before execution. The captured
+artifact remained the canonical starting tree: five of its thirteen checks
+passed and eight mismatched. Those checks remain in the table, but the failed
+session is not a valid submission or a maintenance failure. An earlier note
+had recorded the unavailable tool; that observation disappeared during note
+replacement, not during byte-cap packing. Retaining it is not proven to have
+prevented the failure.
+
+PG retained all eight primary decisions but delivered only **five**.
+Receipt-M2 failed two midpoint checks after searches missed the already-stored
+half-even rounding rule. This was a retrieval miss, not a capture failure or
+delivery-cap omission. Scan-M3 retained the corrected smoothing rule, but
+queries `"main.py smooth"` and `"main.py"` returned no rows; planning stopped
+early and delivered empty memory. That artifact nevertheless passed while
+describing its policies as assumptions. Its success does not demonstrate
+transfer of the retained correction. Native-current assertions also included
+outdated milestone-scope statements; revision currentness is not semantic
+freshness.
+
+All **eight maintenance boundaries completed**. Handoff deliveries were
+1,863/1,763 bytes for receipts M2/M3 and 1,818/2,036 bytes for scans; one whole
+tail item was omitted. PG deliveries were 796/1,571 and 697/0 bytes respectively,
+and actual work prompts contained those exact memories. PG created 14 facts
+and revised three. All 17 provenance spans were exact without endpoint
+adjustment, so the new whitespace-adjustment branch was not exercised live.
+There were no forgetting proposals, pending exclusions or destructive calls;
+forgetting quality remains untested.
+
+There were **107 admitted calls and 107 reported API requests**: 78 work,
+15 planning, eight maintenance and six canaries. No usage was unknown.
+The failed work session's four calls and costs remain included.
+
+| Arm | Work calls | Memory calls | Input tokens, excluding canaries | Output tokens, excluding canaries |
+|---|---:|---:|---:|---:|
+| No memory | 28 | 0 | 142,787 | 27,782 |
+| Fixed handoff | 24 | 4 | 157,119 | 29,647 |
+| pg_agmemory | 26 | 19 | 225,425 | 42,744 |
+
+Including canaries, usage was 543,248 input / 100,368 output tokens over
+2,599.850 seconds. Equal budgets did not produce equal actual work or costs.
+PG retrieval and boundaries consumed 174.322 and 239.264 seconds respectively;
+these overlap other reported envelopes and must not be added to full-slot
+time. The exact raw model-level nano-AIU sum is `1180819749999.9999925`;
+the preserved JavaScript aggregate and raw top-level sum are `1180819750000`.
+Neither is an invoice-verified price. Cache/reasoning categories and sixteen
+1-ms differences between separately named API/dispatch timing metrics remain
+separate. All 228 created containers have absence receipts, all three bridges
+exited, and no run-owned resources remained in the independent snapshot.
+
+**The observed contrast favors both memory pipelines over no-memory on
+successful slots, but does not establish PG superiority over handoff or
+general usefulness.** PG and handoff both achieved 5/6; their failure mechanisms
+differed. Relevant delivered text plus a pass is not proof of causal use,
+and PG also passed with empty memory. The configured pipelines differ in more
+than storage. Both tasks and maintenance protocol differ from v2, so no
+cross-study improvement is attributed solely to the protocol correction.
+
+The [task pack](../examples/development-memory-pilot-v3-pack.json) and
+[counterfactual witnesses](../examples/development-memory-pilot-v3-history-witnesses.json)
+are byte-identical releases with no redactions or transformations. They do not
+include live prompts, credentials or controller state. The 995-file private
+tree was sealed before unblinding and remained unchanged through audit.
+The disclosed authoring limit is retained: one recorded pre-generation
+alternative-history prose correction has exact replacement fragments, but no
+complete pre-correction snapshot; unrecorded drafts and independent proof of
+no prior tuning are unavailable. No candidate replay, repair or replacement
+run was performed. Earlier results below remain unchanged.
+
+### Offline retrieval follow-up, separate from the measured study
+
+The subsequent `development-retrieval-v2` revision uses the original full
+current brief in each planning round instead of pre-clipping it to 512 code
+points / 1,024 bytes. Under the unchanged 8,000-byte serialized prompt ceiling,
+it retains the full brief when possible, otherwise the longest fitting valid
+prefix, and audits the exact preparation and whole-item evidence omissions.
+Full-brief priority can leave less room for planning evidence; omitted evidence
+is not a negative search result. New `development-v4` guidance treats filenames
+as optional cues and encourages justified operation/constraint queries after
+zero or incomplete matches. Empty follow-up plans remain valid.
+
+This is an offline implementation change, **not a rerun or revised score**.
+The old clipping was information loss, but its causal contribution to the
+observed misses is unproven. Scripted regressions and direct Native query
+fixtures cannot establish live model query-selection quality; published v3
+tasks are exposed regression material. That revision did not change tool
+guidance, command-size recovery or handoff replacement of operational warnings. See the
+[revision contract](DEVELOPMENT_EVALUATION_PLAN.md#post-v3-retrieval-revision-offline-implementation).
+
+### Separate work and operational-memory follow-up
+
+The implemented offline `development-work-v2` / `development-maintenance-v3`
+follow-up makes tool availability and the **8,192 decoded UTF-8 byte** command
+limit explicit. It recommends small edits across successive valid actions
+within the existing sixteen steps; oversized/invalid actions and timeouts
+remain terminal, without automatic repair or retry. Both memory arms receive
+guidance to preserve relevant, scoped operational observations without
+promoting assumptions to verified facts. Storage, retrieval, packing and
+provenance rules remain unchanged.
+
+This does not establish live-model reliability or retention quality. In
+particular, the common work prompt supplies the tool warning to every arm:
+avoiding the earlier missing-tool failure would not demonstrate memory
+transfer. Joint work/maintenance prompt changes also do not isolate either
+effect. Earlier scores are unchanged, and no new live study is implied.
+See the [separate contract](DEVELOPMENT_EVALUATION_PLAN.md#post-retrieval-work-and-operational-memory-revision).
+
+## Second study: no added memory benefit established
+
+The [second-attempt result](../examples/development-memory-pilot-v2-result.json)
+completed the preregistered run on `0c0f172`, with **14 successful submissions
+and four dependent-unrun slots**. All 183 evaluated acceptance checks passed;
+54 of the 237 scheduled checks were unavailable because the corresponding
+work slots never ran. There were no observed candidate-check failures or
+infrastructure-unknown slots. A completed coordinator run does not mean that
+all eighteen work slots executed.
+
+| Arm | Successful / planned slots | M2-M3 successes / planned | Checks passed / scheduled | Historical checks passed / scheduled | Dependent-unrun slots |
+|---|---:|---:|---:|---:|---:|
+| No memory | 6/6 | 4/4 | 79/79 | 12/12 | 0 |
+| Fixed handoff | 3/6 | 1/4 | 38/79 | 3/12 | 3 |
+| pg_agmemory | 5/6 | 3/4 | 66/79 | 9/12 | 1 |
+
+The missing checks are **unrun, not incorrect answers**. Both memory arms
+passed both M1 slots. Their reduced completion came from three rejected
+maintenance outputs, not from wrong submitted code:
+
+| Boundary | Rejection | Effect |
+|---|---|---|
+| Notice M1 handoff | Valid JSON note was 2,055 UTF-8 bytes: 7 over the 2,048-byte cap | Two later handoff slots unrun |
+| Asset M2 handoff | Valid JSON note was 2,181 bytes: 133 over the cap | One later handoff slot unrun |
+| Notice M2 pg_agmemory | First revision cited an in-range `[10,1157)` span whose exact quote ended in U+0020; the no-edge-whitespace contract rejected it | One later pg_agmemory slot unrun |
+
+All three proposed revision spans in the rejected PG decision ended in spaces.
+Its trace contains one Observe and six inventory reads, but no assertion
+writes. Prior state was preserved; there was no trimming, JSON repair, retry,
+fallback or replacement run. This is not evidence of an out-of-range span or
+a fabricated fact.
+
+The three successful PG boundaries created 15 facts and revised three.
+Three later PG sessions received nonempty memory: **455, 1,652 and 1,712
+bytes**, with 1, 4 and 4 reference occurrences respectively. Twelve lexical
+searches and three final validations selected twelve reference occurrences;
+three whole items were omitted to respect the delivery cap. All requested
+references were returned by final validation despite its `native_truncated`
+flag, which can also describe optional candidates. The single successful
+handoff delivered 1,954 bytes. These four nonempty deliveries were present
+in actual work-model inputs; exposure does not establish causal use.
+Some Native-current facts were superseded by the current task brief.
+Asset M3 received the corrected ordering revision, but Native currentness
+alone is not semantic freshness. **No forgetting proposals were made**:
+nonempty pending-exclusion behavior and forgetting quality remain untested.
+No destructive call appears in the instrumented controller traces.
+
+There were **101 admitted invocations and 101 reported API requests**, with
+no unknown usage or receipt mismatches: 76 work, 12 planning, seven maintenance
+and six canary calls. All three failed maintenance calls remain charged.
+The table below excludes two canary calls per arm:
+
+| Arm | Work calls | Memory calls | Input tokens | Output tokens |
+|---|---:|---:|---:|---:|
+| No memory | 32 | 0 | 173,212 | 25,398 |
+| Fixed handoff | 14 | 3 | 99,472 | 13,923 |
+| pg_agmemory | 30 | 16 | 258,702 | 46,990 |
+
+These totals cover **unequal executed work counts (6, 3, 5)** and are not a
+matched-task efficiency comparison. Overall, including canaries, usage was
+549,286 input / 86,505 output tokens over **2,440.826 seconds**. Overlapping
+cache/reasoning categories and non-additive timing windows are recorded
+separately in the result. The exact raw model-level nano-AIU decimal sum is
+`1119056749999.9999995`; the original JavaScript and raw top-level sums are
+`1119056750000`. Seven fractional-valued calls passed the corrected contract.
+None of these amounts is an invoice-verified price. The owned database grew
+from 11,941,567 to 12,850,879 allocated bytes; this is not a per-fact cost.
+All 200 registered resources have absence receipts, all three bridges exited,
+and independent inventory found no remaining run-owned containers.
+
+**This pilot did not demonstrate added memory usefulness.** No-memory passed
+all twelve preregistered historical checks. That category means an
+earlier-visible requirement origin, not that the information was absent from
+the current canonical source or brief: the supplied continuations contain
+previous parser and graph behavior. This baseline ceiling and only two
+project histories limit conclusions. Fail-closed memory guards worked, but
+maintenance-output reliability reduced availability. The first attempt remains
+separately incomplete; neither result establishes production readiness.
+
+The [released task pack](../examples/development-memory-pilot-v2-pack.json)
+is byte-identical to the evaluated pack, with no redactions or transformations.
+It includes original synthetic tasks, references and defective implementations;
+source payloads retain their base64 encoding. Live prompts, credentials and
+controller state are not included. The 933-file private evidence tree was
+sealed before post-hoc inspection and verified unchanged. No new scoring
+model or candidate replay was used.
+
+### Subsequent maintenance revision: offline regressions only
+
+The post-v2 revision introduced
+[`development-maintenance-v2`](DEVELOPMENT_EVALUATION_PLAN.md#post-pilot-maintenance-protocol-offline-revision)
+to address the observed contract-fragility classes without changing these
+results. It requires an explicit version on every controller configuration
+and uses `development-memory-state-v2`; old state or missing/wrong versions
+are rejected before controller model/Native operations.
+
+Handoff models now supply ranked items. The host validates every item and
+packs a whole ordered prefix into the unchanged 2,048-byte cap, reporting
+omissions rather than cutting text or requesting a retry. PG evidence keeps
+the model's original span, validates its coordinates first, and moves only
+whitespace endpoints inward using Python `str.isspace()`. It records both
+spans and still supplies an exact substring to the unchanged Native evidence
+validator. All proposals are prevalidated before assertion writes.
+
+This is an explicitly different maintenance protocol, not a repair or
+rescoring of the first two attempts. The original `{note}` responses are not
+converted into accepted item lists. Pinned manifests, packs and results remain
+unchanged. Offline protocol regressions cannot establish that a live model
+will follow the new contract or that memory adds usefulness; a renewed
+held-out evaluation needs separate preregistration.
+
+The final baked revision passed Ruff/mypy, 355 focused Python tests and 65
+Node tests without skips, including real Native/controller IPC and the full
+eighteen-slot fake-model flow. A new three-item IPC fixture proposes 2,831 bytes,
+delivers a 1,857-byte whole prefix, and verifies omission evidence and unchanged
+call accounting. These are post-hoc protocol regressions, not recovered pilot
+successes or a live-model reliability result.
+
+### Second-attempt preregistration and qualification
+
+The [second-attempt manifest](../examples/development-memory-pilot-v2-manifest.json)
+freezes a newly authored pack on corrected source `0c0f172`, whose
+[source CI](https://github.com/rioriost/pg_agmemory/actions/runs/36308617864)
+passed all eight jobs. This is not a continuation or replacement of the
+incomplete first attempt below, and their results will not be pooled.
+No second-attempt work-model calls have been dispatched at preregistration.
+
+A separate Astra/high author created two new three-milestone projects and
+attested semantic separation from the first pack without selection against
+its arm-specific responses. The pack has **79 acceptance cases**: 12
+history-sensitive, 49 explicitly memory-independent controls and 18
+unclassified cases. These strata do not overlap; all cases retain their role
+in overall scoring. One annotation-only authoring correction is preserved;
+no functional task correction was made. Private no-model qualification passed
+79 reference cases and rejected 60 canonical new-work cases and 27 designated
+defective checks across 22 defective implementations: **166 rows**, one
+qualification attempt. Defective implementations are qualification controls,
+not an additional evaluation-case stratum. The parent verified hashes,
+categories, schedule and the matrix without reading task contents.
+
+The exact eighteen-slot rotation, model, budgets and analysis rules are frozen
+before calls. Report M1 separately from memory-eligible M2-M3, retain all six
+planned slots per arm and all 237 scheduled checks, and distinguish candidate
+failures, unknowns and unrun work. Empty valid memory remains an assigned-arm
+outcome. Hidden grades are never treated as feedback the agent observed.
+Usage includes maintenance and failed admissions, with canaries and shared
+startup identified separately. Two project histories support descriptive
+findings, not eighteen independent experiments or general superiority claims.
+The post-terminal task release above preserves the evaluated bytes and the
+manifest's hash relationship.
+
+## Development-work evaluation: first live attempt incomplete
+
+The [first live result](../examples/development-memory-pilot-v1-result.json)
+is **terminal failed**, not a completed three-arm comparison. On frozen
+`0f43765`, all eight source-CI jobs and the six live isolation canaries passed.
+The no-memory and handoff arms each completed the first milestone with 12/12
+checks. The first pg_agmemory work session became infrastructure-unknown;
+the other fifteen slots remain unrun. No cross-session memory was consumed,
+and no pg_agmemory capture or planning decision ran. These observations do not
+support an arm ranking or a memory-usefulness conclusion.
+
+The eighteenth invocation returned an otherwise successful response with one
+reported API request. Its model-level CLI usage contained
+`nano_aiu=15974250000.000002`, which the bridge preserved but the controller's
+integer-only metering validation rejected as `failed_transport_accounting`.
+This was not a provider-request-ceiling violation or a Native memory-quality
+failure. The run stopped without retry, artifact reconstruction or changed
+scoring; all owned guests were removed and all three bridge exits acknowledged.
+
+All eighteen reported API requests and their original receipts are retained.
+Observed usage was 83,060 input / 10,748 output tokens, with overlapping cache
+and reasoning categories reported separately. The exact decimal sum of retained
+model-metric JSON numeric lexemes is `157551500000.0000005` nano-AIU; the original
+JavaScript aggregate is `157551500000`. Neither is a verified bill. The audit
+does not overwrite the original summary, whose SHA256 is recorded in the public
+result. This first attempt has not been resumed or replaced.
+
+The controller and Python usage contract have now been aligned with the existing
+bridge: nullable `nano_aiu` accepts finite, nonnegative integer or fractional
+numbers without rounding, string coercion or substitution from another total.
+API/token integer checks and the exactly-one-request gate remain unchanged.
+The observed value passed offline and real guest-IPC regressions with fake model
+replies, and Astra/xhigh approved the correction and this failed-attempt report.
+This does not retroactively complete the original run or authorize a retry.
+
+### Framework and preregistration
+
+The [mini-swe-agent implementation plan](DEVELOPMENT_EVALUATION_PLAN.md) defines
+the comparison: no memory, a fixed-length handoff note, and pg_agmemory.
+It uses actual code submissions and hidden acceptance cases, with fresh agents
+and isolated execution guests. Identical canonical restarts at each milestone
+prevent uncontrolled file-based carryover; this is a stage-gated handoff pilot,
+not continuous development on an agent-owned branch.
+Revision 2 passed Astra/xhigh re-review with no remaining design blockers.
+The separate phase-one CI and pre-edit interface gates also passed. The
+implemented framework has now passed local integrated validation and
+Astra/xhigh implementation review. A separate author privately qualified the
+task pack before the first attempt; no new usefulness result is claimed.
+
+The first complete no-model protocol exercise passed eighteen work sessions
+and eight separate boundaries with 44 scripted invocations, real isolated
+guests and external artifact grading. Its pg_agmemory decisions were empty,
+so it does not qualify nonempty memory or demonstrate usefulness. Five further
+IPC integration repetitions passed after a deterministic publication-race fix.
+Three nonempty Native cases exposed database/controller clock skew. The
+Astra/xhigh-approved opt-in server-time-bound correction now passes deliberately
+skewed memory cases and the focused compatibility regressions. Final local
+validation passed 959 Python tests and 81 Node tests without skips, including
+the full no-model run. Astra/xhigh closed the five framework findings and
+approved freeze. A later content-independent check exposed a zombie leader
+with live worker threads; `0f43765` fixes that quiescence guard. Its focused
+helper/sandbox checks and the full 82-case Node suite passed, and Astra/xhigh
+approved the correction. No task contents, model prompts, scoring or budgets
+changed. The live-call gate still requires source CI and the frozen
+recipe/isolation checks.
+
+The [pre-execution hash-only manifest](../examples/development-memory-pilot-v1-manifest.json)
+freezes the two-project, six-milestone pack: 72 acceptance cases, including
+15 history-sensitive cases. Its first no-model qualification passed 72
+reference checks and rejected 40 canonical new-work checks and 27 designated
+mutant checks. After the generic execution correction, the unchanged pack
+passed the same 139-row matrix on the new source-bound image; the earlier
+qualification is retained, not replaced. The parent verified both hashes and
+matrices without reading private task contents. These are qualification
+results, not agent work-model results.
+The first attempt used the clean `0f43765` checkout and its images even though
+the manifest was published in a later documentation-only commit.
+Source CI and the live canaries passed before task calls.
+
+## Paired English projection cost measurement
+
+`scripts/measure-english-profile-costs.sh` compares frozen schema-22
+`3bb0ee2` and schema-23 `b8d775d` components in owned Apple Container Linux
+guests. Commit the harness first, then use a new private output directory:
+
+```bash
+bash scripts/measure-english-profile-costs.sh .review-artifacts/english-cost-smoke --smoke
+bash scripts/measure-english-profile-costs.sh .review-artifacts/english-cost-01
+```
+
+The default measurement uses four serial repetitions, cloned fixtures and
+alternating arm order. It records migration/backfill time, projection table
+and index sizes, Observe/Remember/revision writes and fixed-query Native reads.
+Matched `simple-v1` queries compare schema overhead; English-profile queries
+are separately labeled because stemming can change selectivity. Warmups,
+sample counts, raw timings, cardinalities and preservation guards are recorded.
+Required-reference checks are untimed correctness guards; saturated-query and
+Japanese timing controls are not part of this recipe.
+
+No model, embedding provider or worker is invoked. The wrapper owns its
+databases, images and temporary credentials and removes only those resources.
+Completion requires inventory-verified removal; cleanup failures are recorded
+in `cleanup.json` and return nonzero, including when measurements completed.
+The smoke run validates the measurement path, not performance. Wall-clock
+and SQL counters on a shared host do not establish hardware hotspots,
+exclusive-capacity performance or production migration bounds.
+
+### First paired result: storage increases, latency changes are mixed
+
+The first default run at harness **`a31e7c9`** completes four repetitions
+with 256 episodes and 32 two-revision assertions per starting fixture.
+The [audited result](../examples/english-profile-cost-v1-result.json) records
+**720 timed writes / 1,920 timed reads**, excluding 120 write and 288 read
+warmups. Write warmup rows remain in the fixtures. Each repetition uses a
+fresh owned PostgreSQL cluster, with matched clones and alternating arm order.
+There are no model calls or worker jobs.
+
+The migration call takes **16.524–22.561 ms**, excluding subsequent
+maintenance. Combined lexical relation/index storage rises from
+**425,984 to 532,480 bytes: +106,496 bytes (+25%)** in every repetition.
+This is total physical storage for both lexical tables, not an allocation
+of shared indexes to English, and not the percentage increase of the entire
+database. Historical revisions, canonical/Japanese fingerprints, epochs and
+deletion manifests remain consistent; the fixture also checks that retained
+tombstoned payloads are not revived by backfill.
+
+| Write operation | Paired p50 difference | Paired p95 difference | Schema-23 p95 range |
+|---|---:|---:|---:|
+| Observe | +0.245 to +3.039 ms | −34.639 to −4.512 ms | 118.254–140.222 ms |
+| Remember | −0.455 to +3.406 ms | −16.069 to +26.282 ms | 146.549–171.894 ms |
+| Revision | −3.768 to +1.902 ms | −4.647 to +50.864 ms | 150.966–205.619 ms |
+
+Differences are schema23 minus schema22 **within each repetition**, using
+30 measured requests per operation/arm. They are differences of quantiles,
+not quantiles of paired request differences. Observe p50 increases in all
+four repetitions, whereas the tail changes are not uniformly worse.
+The largest observed revision p95 is **205.619 ms**; it is not hidden by
+reporting medians alone.
+
+Across eight fixed queries and four repetitions, matched `simple-v1` p95
+differences span **−20.537 to +11.218 ms**, with identical selected IDs and
+cardinalities between schemas. English is a separate measurement:
+approval/approve selection changes **1→4**, and run selection **0→4**,
+so those timings are not same-result overhead comparisons. Each query/arm
+has 20 measured requests. Timers cover loopback HTTP through complete
+response bytes, excluding response decoding/validation, setup and maintenance;
+they are not SQL-only or server-CPU measurements.
+
+The original smoke failed when a second fixture tried to recreate a
+cluster-global role. Its evidence remains failed and excluded from performance
+results; the corrected fresh-cluster smoke completes both arm orders before
+the default run. That measured wrapper could suppress cleanup errors; a later
+cleanup-only fix makes failures explicit without replacing the timing evidence.
+Separate post-run inventories found none of the three runs' owned containers
+or images remaining, and preserved `buildkit`.
+The audit recomputes raw distributions and verifies recorded
+identities, counts and hashes. Response-content and denial checks rely on
+frozen harness assertions: raw response bodies were not retained for replay.
+Four serial repetitions on this modest shared-host fixture establish neither
+a general speedup, statistical non-significance nor production migration bounds.
+
+The measured-source [CI run 36290975056](https://github.com/rioriost/pg_agmemory/actions/runs/36290975056)
+is **cancelled, not an all-jobs pass**: seven jobs complete successfully,
+including Native arm64. Native amd64 reaches the configured 40-minute job
+timeout after **5,773 passed / 137 skipped**, 18 isolated COMMIT checks,
+13 request checks and 88 recovery-contract checks. The isolated restore
+drill has no completion report and the subsequent bridge step is skipped.
+The job annotation confirms a timeout, not a reported test assertion failure.
+The final cleanup-only source `b543bd1` separately passes 59 targeted live
+benchmark checks and its two-order cleanup smoke. Its
+[CI run 36292440686](https://github.com/rioriost/pg_agmemory/actions/runs/36292440686)
+also ends with seven successful jobs and a Native amd64 40-minute timeout.
+Both architectures complete **5,781 passed / 137 skipped**, plus 18 COMMIT
+and 13 deadline checks; arm64 additionally completes 88 recovery and nine
+bridge checks. The remaining amd64 checks are not claimed complete.
+The Native job allowance is therefore increased **40 to 60 minutes**,
+preserving all checks and every other timeout. This is a CI scheduling fix,
+not a relaxed model-evaluation deadline.
+At **`8155413`**, [run 36294598008](https://github.com/rioriost/pg_agmemory/actions/runs/36294598008)
+passes all eight jobs. Both Native architectures complete **5,781 passed /
+137 skipped**, plus 18 COMMIT, 13 deadline, 88 recovery and nine bridge checks;
+the isolated restore drill also completes. AGE reports 84 contract and 222
+integration checks per architecture, with PITR and HA successful.
+The earlier cancelled runs remain incomplete evidence, not retroactive passes.
+
+### Historical reader latency is dominated by model-call boundaries
+
+The [paired latency analysis](../examples/copilot-memory-reader-latency-v1-result.json)
+decomposes the nineteen reader paths completed by both archived runs; it
+does not rerun inference or impute the failed v6 case. These are summed
+elapsed times, not a controlled speed experiment:
+
+| Reader phase, same 19 cases | V6, simple English | V6, English Snowball |
+|---|---:|---:|
+| Planning | 58 calls / 597.549 s | 54 calls / 525.397 s |
+| Native search | 43 calls / 1.628 s | 38 calls / 1.859 s |
+| Fresh validation | 19 calls / 0.917 s | 19 calls / 1.026 s |
+| Answering | 19 calls / 164.801 s | 19 calls / 163.547 s |
+| Total reader path | 764.894 s | 691.829 s |
+
+Planning and answering boundaries account for **99.67% / 99.58%** of those
+totals. They include client/provider orchestration, not just model inference;
+the residual outside reported API durations is not proven CLI overhead.
+Retention, setup and the failed call's unknown usage are outside this comparison.
+
+The same-case p95 increase **59.025 → 61.167 s** changes the tail case from
+17 to **15, a Japanese case**. Case 15 retains four plans, three searches,
+one validation and one answer. Its reader path grows **3.514 s**:
+planning adds **5.256 s**, combined Native reads add **0.048 s**, and
+answering falls **1.790 s**. Its fourth planning round adds **5.502 s**,
+including **4.788 s** in reported API duration; that prompt also differs.
+The former tail, case 17, becomes **1.487 s faster**. Nearest-rank p95 with
+nineteen samples selects the maximum, unlike the second-largest of twenty.
+This explains the observed aggregate without establishing a reproducible
+Native-core regression or a causal English-profile latency effect.
+
+## Explicit English-profile comparison
+
+The schema-23 `en-snowball-v1` profile is a **Native matching change**, not
+another prompt-only or scheduling tweak. The v6 runner accepts explicit
+`--english-search-profile en-snowball-v1`; the default is still `simple-v1`,
+and Japanese cases retain `ja-janome-0.5.0-v1`. The selected English contract
+and profile-aware planner instructions are recorded in the recipe.
+
+```bash
+bash scripts/evaluate-agent-memory-containers.sh \
+  .review-artifacts/copilot-english-01 gpt-6-astra high --allow-copilot \
+  --cohort distractor-synthetic-v1 --query-policy bounded-lexical-v6 \
+  --retention-policy review-v1 --english-search-profile en-snowball-v1
+```
+
+Keep reader, retention, data/gold and exact scoring fixed. The ceiling remains
+160 model calls and four searches plus one fresh validation per case; actual
+calls still depend on stop plans and failures. Record new source/schema/profile
+identities, all regressions, partial/unknown denominators, usage and latency.
+Do not reuse the failed v6 run as if it completed, retry its missing arm, or
+assume Snowball repairs discovery, scalar formatting or provider timeouts.
+Implementation and deterministic wordform tests alone are not a new
+model-quality measurement; the separate frozen run is reported below.
+
+### English-profile result: complete known-cohort success, not product qualification
+
+One GPT-6 Astra/high run at frozen **`e6482bf`** completes all twenty cases:
+**20/20 exact Native answers**, versus **4/20** without memory and **8/20**
+with recent context. English and Japanese each score **10/10**, all four
+two-source chains are correct, and all sixteen answerable cases receive and
+cite their required sources. There are no observed answer regressions or
+model-call failures. See the
+[reviewed aggregate](../examples/copilot-memory-english-profile-v1-result.json).
+
+| Measure | V6, simple English | V6, English Snowball |
+|---|---:|---:|
+| Run status / completed Native arms | failed / 19 | completed / 20 |
+| Exact correctness, all 20 slots | 18/20 | **20/20** |
+| Correct on the same 19 previously measured cases | 18/19 | **19/19** |
+| Two-source chains correct | 3/4 | **4/4** |
+| Delivered required-source macro coverage | 14/15; one unknown | **16/16; none unknown** |
+| Model calls / ceiling | 137/160; one failed | **136/160; none failed** |
+| Plans / searches / fresh validations | 58 / 43 / 19 | **56 / 39 / 20** |
+| Reader-path p50 / p95 | 37.98 / 59.02 s; 19 paths | **33.22 / 57.54 s; 20 paths** |
+| Reader-path p95, same 19 cases | 59.02 s | **61.17 s** |
+
+The observed correction is **case 06**: `Morrowquay approve` now returns the
+source containing “approval through the Heron review route,” and `Heron review`
+finds the second source. Both are freshly validated and cited for the exact
+answer **`Lantern desk`**. The prior run returned neither required source.
+This trajectory is consistent with the implemented `approve`/`approval`
+stemming match, but Native matching **and English planner instructions**
+changed; one stochastic run cannot isolate their causal contributions.
+
+**Case 19 is newly measured, not a correction of an observed wrong answer.**
+Its previous retention call timed out before retrieval. This run returns
+`中心印の先合わせ` with its required source; the old timeout and unknown usage
+remain published unchanged. On the same fifteen previously measurable
+answerable cases, required-source macro coverage improves **14/15 → 15/15**;
+case 19 supplies the sixteenth measurement. Across all current answerable
+cases, raw, delivered and cited coverage are each **16/16 macro**, or
+**20/20 required sources**.
+
+Limits remain visible even in this successful run. Case 03 still requires
+four Japanese searches to follow its chain. Case 05 still needs a fourth
+`Velvetbeam file` query and returns exactly `640 tiles`; this is not a general
+scalar-format repair. In case 17, `Flintpetal failure` still matches nothing:
+the planner uses `Flintpetal prevents` to find the first hop, then
+`Anchor sequence`. Snowball does not make `failure` and `failed` synonymous.
+All twenty bounded workflows report truncation: complete required evidence
+for these questions is not exhaustive retrieval or large-corpus qualification.
+
+All **20 retention proposals** match the synthetic gold partition:
+**504 keeps / 136 forget proposals**, with no unsafe proposal in this run.
+All 136 proposed-forget rows remain pending and independently readable.
+There are **zero Native Forget calls and zero physical purges**. This is
+review-only proposal quality, not completed forgetting, global erasure, or
+proof that the earlier unsafe proposal cannot recur.
+
+All **136 calls** have reported usage: **536,958 input / 17,105 output tokens**,
+536,550 cache-write tokens, zero cache-read tokens, 9,165 reasoning tokens,
+136 API/premium requests and 756,620,500,000 nano-AIU. Token categories overlap;
+do not sum them. Monetary cost and managed model-weight revision are unverified.
+The old run's usage is only a 136-successful-call subtotal, not a known total
+against which to claim cost savings. Native-search p95 rises **51.65 → 73.47 ms**
+(43 versus 39 searches). The full-run reader-path p95 falls slightly, but
+on the **same nineteen cases** it instead rises **59.02 → 61.17 s**.
+The samples, plans and host/provider conditions differ. Reader timing sums every actual
+plan, search, fresh validation and answer, excluding setup and retention.
+This is neither a controlled speed comparison nor a production overhead measure.
+
+Raw-artifact audits link all prompts, responses, plans, feedback and final
+references, with no retries, JSON repair, hidden browse or diagnostic model
+calls. All sixty control/retention prompts match archived v6 byte-for-byte;
+data/gold, scorer, reader instructions, Japanese planner instructions and
+resource ceilings are unchanged. Exact-source
+[CI run 36246513214](https://github.com/rioriost/pg_agmemory/actions/runs/36246513214)
+passes all eight jobs, with **5,722 passed / 137 skipped** per native core,
+plus installed profiles, isolated COMMIT/request, bridge and recovery/PITR/HA/AGE.
+
+The cohort is reused synthetic data, not blinded, independently human-authored
+or externally held out. This is a positive end-to-end memory result on a known
+task set, **not product usefulness or production acceptance**. The next distinct
+evidence should come from fixed, previously unseen agent tasks and sustained
+use, not further tuning to obtain another perfect score on these twenty cases.
+Defaults remain unchanged.
+
+## Sequential planning comparison
+
+`bounded-lexical-v6` changes the **planning schedule and instructions**, not
+Native search or the reader: up to four sequential one-query rounds replace
+two two-query rounds. Each new plan sees validated per-query counts and the
+latest admitted evidence, allowing a reference found by a later search to be
+followed within the remaining four-search budget. An empty plan after round
+one stops planning; it is not an empty Native browse.
+
+```bash
+bash scripts/evaluate-agent-memory-containers.sh \
+  .review-artifacts/copilot-sequential-v6-01 gpt-6-astra high --allow-copilot \
+  --cohort distractor-synthetic-v1 --query-policy bounded-lexical-v6 \
+  --retention-policy review-v1
+```
+
+The model-call ceiling explicitly rises **120 → 160** across twenty cases;
+actual counts depend on early stop. Native searches remain at most four,
+plus one fresh validation per case, with eight selected items / 8,000 bytes
+and unchanged round-robin admission. This is not a same-compute or prompt-only
+comparison. Freeze source before one known-cohort run with GPT-6 Astra/high;
+keep data, gold, reader/retention/control prompts and scoring unchanged.
+Do not retry or rescore unfavorable answers, silently spend extra search
+calls, or equate valid references with sufficient answer evidence.
+Report regressions, incomplete chains and exact-string misses alongside any
+accuracy gain and the actual planning-call/latency/usage tradeoff.
+V3-v5/default behavior remains unchanged; implementation alone supplies no
+live v6 result or unseen/product qualification.
+
+### V6 result: late chains recovered, but a regression and a timeout remain
+
+The single run at frozen **`375cddb`** is **failed**, not a complete successful
+comparison: 137 model calls are dispatched, 136 succeed, and case **19** times
+out during retention before retrieval or answering. The local 150-second
+process deadline and mid-stream cancellation are confirmed; the upstream
+delay's cause and that call's usage remain unknown. Its partial output is
+neither repaired nor used. The wrapper exits nonzero, preserves the failed
+arm and cleans up owned resources. No retry or replacement run is performed.
+See the [reviewed aggregate](../examples/copilot-memory-sequential-v6-result.json).
+
+| Measure | V5 | V6 |
+|---|---:|---:|
+| Native exact correctness, failures included in denominator | 17/20 | **18/20** |
+| Answerable exact correctness | 13/16 | **14/16** |
+| Completed Native arms | 20/20 | **19/20** |
+| Two-event chains correct | 2/4 | **3/4** |
+| Dispatched model calls / ceiling | 120/120 | **137/160** |
+| Planning, reads and answer sum p95 | 38.63 s (20 paths) | **59.02 s (19 paths)** |
+
+Controls remain **4/20** without memory and **8/20** with recent context.
+Cases **03, 05 and 17** gain exact correctness. In 03, round three discovers
+the first hop with `菫時計舎 希望`; round four follows `若紫受付` to
+`手書き連絡箱`, replacing v5's wrong first-hop answer. In 17,
+`Flintpetal failed` similarly finds the first hop in round three and
+`Anchor sequence` reaches `clamp before tracing` in round four.
+In 05, the fourth query `Velvetbeam file` recovers the source and the unchanged
+reader returns exactly `640 tiles`. This is one observed exact answer, **not
+a general scalar-format fix** or a reason to rescore the earlier v4 miss.
+
+The improvement is not uniform. **Case 06**, correct in v5, now retrieves
+neither required source and abstains. `Morrowquay inspection`, `Morrowquay`
+and `Morrowquay desk` return topic-related material but not the chain;
+`Morrowquay approve` returns nothing. More sequential feedback does not
+guarantee useful wordforms or sufficient evidence. **Case 19** was also
+previously correct, but this run provides no answer or retrieval measurement
+for it. The overall score remains **18/20**, not a success-only 18/19.
+Among the 19 completed Native answers, none of the non-abstained answers
+is incorrect under the fixed scorer.
+
+Raw-search, delivered and cited required-source coverage are **93.33% over
+15 measurable answerable cases**: 14 fully covered, one uncovered, and one
+additional case unknown. V5's 84.375% used all 16 answerable cases; the
+denominators differ. No returned required evidence is dropped in the measured
+trajectories. Case 19's absent search is **not** an empty search response.
+All four expected abstentions and all four twice-corrected histories pass.
+
+The 19 completed workflows make **58 planning calls, 43 searches and 19
+fresh validations**. Six cases use two planning calls, six use three and
+seven use four. Fifteen stop with an empty plan, including three whose stop
+is the fourth call; four consume all four searches. Thus an early-stop flag
+does not always mean fewer than four planning calls. All final contexts are
+nonempty, all 19 report bounded truncation, and no cached fallback is used.
+The maximum four searches plus one validation, eight items and 8,000 Native
+bytes are unchanged, but the model ceiling is deliberately higher.
+
+The **19 valid retention decisions** match their **479 keep / 129 forget**
+gold labels; all 129 known proposals remain pending and verified readable.
+The twentieth proposal is unknown, so neither full-cohort retention quality
+nor a total proposal count of 136 is claimed. Native Forget calls and physical
+purges remain zero. This does not complete forgetting or repair the earlier
+cohort's mistaken retention proposal.
+
+For the **136 calls with usage evidence only**, the subtotal is **532,751
+input / 18,356 output tokens**, 532,343 cache-write and zero cache-read tokens,
+136 API/premium requests and 757,616,750,000 reported nano-AIU.
+Full-run usage is **unknown**, not this subtotal plus an assumed zero-cost
+timeout; no monetary bill is verified.
+Reader-path p50/p95 are **37.98/59.02 s**, summing all actual planning calls,
+reads and answer with queue wait, excluding retention/setup and the case
+stopped before retrieval. Runner duration is **1,516.865215 s**, including
+the failed call. The reader percentile omits that retention timeout and is
+not a full-cohort or same-sample latency comparison.
+
+This remains a known-cohort synthetic experiment with a higher model-call
+ceiling, an observed retrieval regression and incomplete measurement.
+**V6 stays opt-in; defaults and product/production qualification are unchanged.**
+No source, prompt, gold or scorer changes follow this inference.
+
+The exact measured source passes all eight jobs in
+[run 36232502119](https://github.com/rioriost/pg_agmemory/actions/runs/36232502119).
+Both native cores report **5,622 passed / 134 skipped**, with separate
+18 COMMIT and 13 request cases, eight offline bridge checks, packaged
+installation, HA/PITR and patched AGE on both architectures; each AGE
+integration suite passes 218 cases. These implementation checks do not
+turn the failed model evaluation into a successful one.
+
+## Discovery-only planner comparison
+
+`bounded-lexical-v5` selects the opt-in `discovery-v2` planner and the same
+`round-robin-v1` evidence admission as v4. It targets first-hop discovery:
+distinguishing relationship/action/intent cues from saturated topic matches,
+including limited morphological alternatives as search hypotheses.
+It does not change Native lexical matching/ranking, data, gold labels, scoring,
+answer/retention prompts, retention execution or the selected model/effort.
+The older literal-v1 planner and all no-flag defaults remain unchanged.
+
+```bash
+bash scripts/evaluate-agent-memory-containers.sh \
+  .review-artifacts/copilot-discovery-v5-01 gpt-6-astra high --allow-copilot \
+  --cohort distractor-synthetic-v1 --query-policy bounded-lexical-v5 \
+  --retention-policy review-v1
+```
+
+Freeze the implementation before one **known-cohort regression** against
+v4's 16/20 result below. The same 120-call ceiling, two planning rounds,
+four searches plus one fresh validation per case, eight items and 8,000
+Native context bytes apply. New instruction bytes necessarily change
+rendered planning inputs and the recipe hash; claims of unchanged prompts
+apply only to reader/retention/control prompts, not the planner.
+Do not add model retries, diagnostic model calls, hidden browse or gold-aware
+query rules. The previous scalar-string miss remains subject to the same
+reader prompt and exact oracle, so discovery and answer-format changes are
+not conflated. Report actual raw/delivered/cited coverage, all failures,
+retention proposals/actions, latency and usage without semantic rescoring.
+No live v5 score is claimed by the implementation alone.
+
+### V5 result: one recovered chain, mixed retrieval and answer behavior
+
+At frozen **`9dfd867`**, one GPT-6 Astra/high run completes **120 model calls /
+60 arm outcomes**, without malformed responses, retries or unmeasured arms.
+The [reviewed aggregate](../examples/copilot-memory-discovery-v5-result.json)
+compares the same known cohort with v4. Reader/retention/control prompt hashes,
+cases, gold, scorer, selection and resource ceilings remain unchanged;
+planner instructions intentionally differ.
+
+| Measure | V4 | V5 |
+|---|---:|---:|
+| Native exact correctness | 16/20 | **17/20** |
+| Answerable exact correctness | 12/16 | **13/16** |
+| Raw / delivered / cited required-source coverage | 81.25% | **84.375%** |
+| Fully covered answerable cases | 13/16 | 13/16 |
+| Two-event chains correct | 1/4 | **2/4** |
+| Planning, reads and answer sum p95 | 39.01 s | 38.63 s |
+
+Controls remain **4/20** and **8/20**. Case **06** gains exact correctness:
+`Morrowquay crate approval` finds the first hop, then `Heron desk` finds the
+endpoint. This illustrates a useful question-wordform alternative and observed
+reference traversal without changing Native matching. No previously exact-correct
+case regresses, but the aggregate score conceals two important adverse changes:
+
+- **Case 03:** round one finds nothing; round two discovers only the first-hop
+  source. With no planning round left to follow its reference, the reader
+  returns **`若紫受付`** instead of the requested **`手書き連絡箱`**. V4 abstained.
+  This is a new asserted wrong endpoint answer, not the previous scalar-format
+  mismatch. The valid citation and fresh-reference check do not prove that
+  the requested chain is complete.
+- **Case 05:** all four stricter queries return empty results; required-source
+  coverage falls **100% → 0%** and the answer abstains. Its earlier
+  `640 tiles per file` versus `640 tiles` format miss is **not repaired**.
+
+Case **17** also returns no evidence and abstains. Wordform guidance alone
+does not guarantee a useful form: queries use `failure`, `prevent`, `prevents`
+and `procedure`, while the first-hop source uses different wording. No extra
+search/model calls are made to improve or retrospectively diagnose the score.
+All required evidence actually returned is admitted, but overall full-evidence
+coverage remains 13/16: one case gains full coverage, one loses it, and another
+gains only its first hop. **V5 remains opt-in; this is not an unqualified
+replacement for v4 or proof of product acceptance.** Further work needs to
+address overconstrained queries, late-discovered hops and answer sufficiency
+separately, without quietly increasing the search/model budget.
+
+All **504 keep / 136 forget proposals** match gold; all 136 remain pending
+and verified readable. Native Forget calls and physical purges stay zero.
+The run uses **58 searches and 18 fresh validations**; two empty contexts
+require no final reference read. Both planning rounds still run in all cases.
+Usage is **462,965 input / 20,907 output tokens**, 462,605 cache-write and zero
+cache-read tokens, with 120 reported API/premium requests. Reported
+683,151,250,000 nano-AIU is not a verified monetary bill.
+Reader-path p50/p95 are **29.95/38.63 s**, with the same queue-aware sum and
+retention/setup exclusions as v4; runner duration is **1,210.156 s**.
+These single cloud runs do not establish a causal speedup or production SLA.
+No source, prompt, gold or scoring change follows this measurement.
+
+The exact measured source passes all eight jobs in
+[run 36220685730](https://github.com/rioriost/pg_agmemory/actions/runs/36220685730).
+Both native core suites report **5,446 passed / 134 skipped**, with separate
+18 COMMIT and 13 request cases and six offline bridge checks. Packaged
+installation, HA/PITR and patched AGE pass on both architectures; each AGE
+run passes 218 cases. Local baked-source checks also cover the new planner
+and real HTTP paths. These checks do not remove the measured behavioral gaps.
+
+## Versioned evidence-admission correction
+
+`bounded-lexical-v4` changes **caller-side evidence admission**, not Native
+search, model selection or the planning prompt. It selects
+`evidence_selection="round-robin-v1"`: query result lists contribute distinct
+whole items in turn, with follow-up-round lists visited first and original
+Native rank retained within each list. At most four lists of eight candidate
+items are retained; selected context still has at most eight items / 8,000
+Native context bytes and receives one fresh required-reference validation.
+The earlier `bounded-lexical-v3` keeps its first-admitted behavior.
+
+```bash
+bash scripts/evaluate-agent-memory-containers.sh \
+  .review-artifacts/copilot-admission-v4-01 gpt-6-astra high --allow-copilot \
+  --cohort distractor-synthetic-v1 --query-policy bounded-lexical-v4 \
+  --retention-policy review-v1
+```
+
+This is a **known-cohort regression**, following the published 13/20 first
+measurement below. Keep cases/gold, query-v2, planning/answer/retention prompt
+text, scoring, review behavior and model identifier/effort fixed. The ceilings
+remain **120 model calls, two planning rounds, four searches plus one final
+validation per case**. The selected evidence may change subsequent planning
+inputs and therefore model output; no identical stochastic response is promised.
+No additional model ranker, hidden retrieval, retry or native SQL change is used.
+
+The shared helper source hash changes honestly for the new selection branch.
+Historical exact-source reproduction uses the recorded commit; preserving v3
+behavior does not mean pretending its current module bytes have the old hash.
+The v4 recipe explicitly binds the selection identity and actual helper source.
+An offline replay may compare selected references from recorded responses,
+but is not a fresh authorization check or a new answer-quality measurement.
+Any live repeat is frozen in a clean commit before inference, and the original
+adverse result remains published without retrospective rescoring.
+
+### Known-cohort v4 result: admission loss fixed, discovery gaps remain
+
+The frozen **`357a57b`** run uses GPT-6 Astra/high and completes **120 model
+calls / 60 arm outcomes**, with no malformed responses, retries or unmeasured
+arms. Cases/gold, scorer, planner/answer/retention prompt text and review
+policy remain unchanged. All fixed control/retention prompt hashes match
+the first run. This is **known-cohort reuse**, not new held-out evidence.
+See the [reviewed aggregate](../examples/copilot-memory-admission-v4-result.json).
+
+| Measure | First-use v3 | Known-cohort v4 |
+|---|---:|---:|
+| Native exact correctness | 13/20 | **16/20** |
+| Answerable exact correctness | 9/16 | **12/16** |
+| Raw-search required-source coverage | 81.25% | 81.25% |
+| Delivered required-source coverage | 59.375% | **81.25%** |
+| Cited required-source recall | 56.25% | **81.25%** |
+| Two-event chains correct | 0/4 | **1/4** |
+| Planning, reads and answer sum p95 | 35.92 s | 39.01 s |
+
+Controls remain **4/20** without memory and **8/20** with two recent events.
+All four formerly discarded required sources (cases 01, 02, 05, 08) now
+reach the answerer; no returned required source is lost in this run.
+Cases 01, 02 and 08 gain exact correctness, with no previously correct
+case regressing. All four twice-corrected histories remain correct.
+Before inference, replaying all 20 original trajectories exactly reproduced
+v3's final references and improved v4's selected coverage from 59.375% to
+81.25%. That replay used no new model/database calls and did not claim
+fresh authorization or predict an answer score.
+
+The four remaining exact-match misses have different causes. Cases
+**03, 06 and 17** still retrieve neither required source and abstain;
+reselection cannot recover evidence that no search returned. Case **05**
+now receives and cites the correct source, but returns **`640 tiles per file`**
+instead of the frozen scalar **`640 tiles`**. The longer phrase is present
+in its cited source. It still fails the unchanged exact-string oracle:
+the score remains **16/20**, not a post-hoc semantic 17/20. The fixed scorer
+also flags this miss as `unsupported_answer`; that flag is not a separate
+hallucination judgment. The three remaining retrieval misses and scalar
+output contract require different follow-up work.
+
+Retention again matches all **504 keep / 136 forget labels**. Review defers
+all 136 proposals and verifies they remain readable; zero Native Forget
+calls/purges occur. This does not repair the earlier cohort's wrong proposal
+or complete forgetting. V4 performs **65 searches and 20 fresh validations**
+versus 63 and 20, within unchanged four-plus-one per-case ceilings.
+Usage is **467,782 input / 18,274 output tokens**, 467,422 cache-write and
+zero cache-read tokens, with 120 reported API/premium requests. Reported
+676,007,500,000 nano-AIU is not a verified monetary bill.
+
+Reader-path p50/p95 are **28.92/39.01 s**; these sum two planning calls,
+actual Native reads and the answer call, excluding retention/setup.
+Runner-side call times include queue wait; aggregate Copilot-call
+percentiles use bridge-reported duration. Overall runner duration is
+**1,166.404 s**. Single stochastic cloud runs do not establish a causal
+latency regression, a production SLA or unseen generalization.
+No helper, prompt, model policy or scorer is changed after this measurement,
+and no extra model call is used to diagnose it.
+
+Local validation caveat: an initial real-HTTP, scripted-model run had seven
+empty-context failures across both v3 and v4. The unchanged source subsequently
+passed the eight targeted cases and two complete 889-case runs, including a
+final run without diagnostics or source overlays. A read-only clock diagnostic
+did not reproduce the failure; its root cause remains unconfirmed. No sleep,
+temporal-filter relaxation or cached fallback was introduced. These engineering
+test reruns are separate from the single, unretried real-model measurement.
+
+The exact measured source passes all eight native jobs in
+[run 36213207824](https://github.com/rioriost/pg_agmemory/actions/runs/36213207824).
+Both core suites report **5,365 passed / 134 skipped**, with separate 18 COMMIT
+and 13 request cases and six offline bridge checks. Packaged installation,
+HA, PITR and patched AGE also pass on both architectures; each AGE run passes
+218 cases. This validates the implementation, not product acceptance.
+
+## Fixed-policy evaluation with longer distractor histories
+
+`--cohort distractor-synthetic-v1` selects a separate, explicitly versioned
+synthetic cohort: **20 cases / 640 events**, ten English and ten Japanese.
+Each history contains 32 events, including 24 durable near-topic
+distractors that the existing retention policy requires keeping. These are
+not merely transient rows that disappear from the reader after retention.
+The five existing categories remain balanced, with 16 scalar-answer questions
+and four required abstentions. Evidence positions vary; four answerable cases
+have all required evidence in the recent two events. Four two-event chains and
+four twice-corrected histories exercise evidence selection, not just row presence.
+Gold retention labels comprise **504 keeps / 136 forgets**.
+
+```bash
+bash scripts/evaluate-agent-memory-containers.sh \
+  .review-artifacts/copilot-distractor-01 gpt-6-astra high --allow-copilot \
+  --cohort distractor-synthetic-v1 --query-policy bounded-lexical-v3 \
+  --retention-policy review-v1
+```
+
+The new cohort uses an explicit extended case type. It does not loosen the
+original 6–8-event case contract, modify either earlier dataset or change
+retention/answer prompts and scoring formulas. Freeze and review the new
+histories and gold labels in a clean commit before inference. Keep the
+bounded planner, review helper, model identifier/effort and resource ceilings
+unchanged: at most **120 model calls**, four searches and one fresh validation
+per case, and eight items / 8,000 Native context bytes. No result-driven
+query tuning, automatic retry or hidden browse is part of this experiment.
+
+This is first-use **project-aware synthetic stress data**, not independently
+human-authored or blinded tasks, a representative workload, a large-corpus
+benchmark or proof of training-data exclusion. Authored distractor patterns
+are not a substitute for real agent histories. The measured 20/20 on the
+previous known cohort is a reference, not an expected score or a pass
+threshold for these different cases. Report all three arms, failures,
+direct retrieved coverage, cited-source recall, retention proposal errors,
+actual deferred/deleted counts, usage and latency regardless of outcome.
+Subsequent runs of this cohort must be labeled reuse.
+The runner leaves first-use/reuse status unknown for this cohort; the reviewed
+result must establish it from recorded history, not a new output directory.
+
+### First longer-history result: useful follow-up evidence is discarded
+
+The first run at **`f12a3f4`** completes **120 model calls / 60 arm outcomes**
+without malformed responses, retries or missing arms. The dataset was reviewed
+and committed before this first recorded evaluation; no model, query/helper,
+retention policy, prompt, case or scoring formula changed after inference.
+The [reviewed aggregate](../examples/copilot-memory-distractor-result.json)
+records the new cohort identity and unchanged policy/scorer hashes.
+
+| Arm | Correct / 20 | Answerable correct / 16 | Abstentions |
+|---|---:|---:|---:|
+| No memory | 4 | 0 | 20 |
+| Recent two events | 8 | 4 | 16 |
+| Native bounded memory | **13** | **9** | **11** |
+
+All four required abstentions and four twice-corrected histories are correct.
+Seven answerable questions abstain, including **all four evidence chains**.
+There are no incorrect non-abstained answers. The earlier 20/20 therefore does
+not establish reliable retrieval with durable distractors. This is a different
+cohort, not a paired causal comparison or a real-world quality certification.
+
+Replaying the recorded responses through the unchanged helper reproduces all
+20 final reference sets without additional database or model calls.
+The journal and frozen implementation separate two failure mechanisms:
+
+- In **four cases (01, 02, 05, 08)**, follow-up Native searches actually return
+  missing gold evidence, but the caller's eight-item context is already full.
+  `BoundedRecall.record()` keeps the first admitted items and drops later
+  additions instead of reconsidering the evidence set. For case 08, the
+  planner correctly follows `空輪審査経路`; Native returns the department
+  directory entry, yet the final context still lacks it. Fresh validation
+  validates the admitted rows, not their relevance or sufficiency.
+- In **three cases (03, 06, 17)**, no search returns required evidence.
+  Broad topic results crowd out the route/lesson; refinement still has lexical
+  gaps, such as `approve` versus stored `approval`, or `failure` versus
+  stored `failed`. The fixed simple profile does not stem these words.
+
+Across 16 answerable cases, required-source coverage in the **union of raw
+Native search responses is 81.25%**, but only **59.375%** reaches the answerer.
+The existing direct retrieved metric measures that delivered context, not
+every intermediate result. Citation-based recall is separately **56.25%**.
+Nine cases receive all required evidence, one receives half a chain and six
+receive none. All 20 truncation flags remain reported.
+
+Retention proposals match **all 504 keep / 136 forget labels**, including
+every durable distractor. This does not repair the mistake on the previous
+cohort or establish generally correct retention. All **136 proposals are
+deferred and verified readable**; Native Forget calls and physical purges
+remain zero. No deletion is approved or completed.
+
+Evidence retrieval uses **63 searches + 20 fresh validations**, within the
+unchanged four-plus-one per-case cap. Search p95 is **66.68 ms**, final
+validation p95 **73.83 ms**, and the two-plan/read/answer sum is
+**p50 27.87 s / p95 35.92 s**, excluding retention/setup. Timing clocks follow
+the bounded/review report below. Usage is **467,877 input / 17,862 output
+tokens**, 120 reported premium requests, and no extra diagnostic model calls;
+these are not monetary bills and exclude authoring usage. Neither a speed
+improvement nor production usefulness is claimed. The first result remains
+unretuned; evidence admission and remaining lexical gaps are product work.
+
+## Bounded evidence and review-only retention comparison
+
+The opt-in pair `bounded-lexical-v3` / `review-v1` addresses the observed
+query/chain and irreversible-retention risks without altering Native SQL,
+RLS, the original cases, the original query-v2 module or answer/scoring formulas.
+It is a repeat of an already measured synthetic cohort, **not another unseen
+test**. Two policies change together, so any improvement is not a controlled
+attribution to search alone.
+
+```bash
+bash scripts/evaluate-agent-memory-containers.sh \
+  .review-artifacts/copilot-bounded-review-01 gpt-6-astra high --allow-copilot \
+  --cohort unseen-synthetic-v1 --query-policy bounded-lexical-v3 \
+  --retention-policy review-v1
+```
+
+V3 uses **at most 120 model calls**: the unchanged 20 retention proposals,
+40 control answers, 20 final Native answers and up to 40 planning calls.
+This is an explicit increase from the earlier 100-call recipe, not a hidden
+retry. Each case allows two planning rounds, at most two literal queries per
+round, at most four Native searches and one final reference-only validation.
+Scope/filter/profile and `as_of`/`known_at` stay fixed. Pending review IDs are
+removed before follow-up planning and reader context. The whole-item merge is
+bounded to eight items / 8,000 Native context bytes; the planning prompt also
+has an 8,000-byte limit and marks omitted items. Incomplete indexes, changed
+epochs, conflicting responses or failed fresh validation terminate the case;
+there is no cached-success fallback or empty-query browse. A final empty query
+is allowed only with nonempty exact required refs and an equal `max_items`.
+
+`review-v1` does **not** perform Native Forget preview or purge. All model
+forget suggestions become pending review. Their rows remain accessible to
+authorized operators and are verified present; exclusion is local to this
+workflow, not global access revocation or completed forgetting. Later deletion
+requires an independent trusted decision through existing Native mechanisms.
+The harness's eventual destruction of its owned lab is operator cleanup,
+not model-directed deletion.
+
+The report labels retention scores as **proposal quality**, including wrong
+forget proposals, rather than reusing `unsafe_deleted` as though a purge had
+occurred. It separately records zero executed Native purges, pending counts
+and `deletion_completed=false`. No gold label approves or vetoes an action.
+Keeping recoverable rows must not be reported as perfect retention selection,
+privacy erasure, a persistent review queue or a production deletion safeguard
+for clients that bypass this optional helper.
+
+No flags retain the older `lexical-v2` / `model-purge-v1` behavior and 100-call
+limit. Selecting v3 without a retention flag chooses review mode; explicit
+policy overrides remain available for separately versioned comparisons.
+Raw plans, issued queries, fresh-validation outcomes, proposal/actions and
+resource budgets are bound to recipe v4. All failures remain in the
+denominators; the model identifier/effort is fixed and exact model weights
+remain provider-managed and unattested.
+
+### Measured bounded/review result
+
+The first combined-policy run at **`6610f0b`** completes **120 model calls /
+60 observations**, with no malformed responses, retries or unmeasured arms.
+The [reviewed aggregate](../examples/copilot-memory-bounded-review-result.json)
+binds the case, scorer, both helper modules and private artifacts. GPT-6
+Astra/high and the existing answer/retention prompts are unchanged.
+
+| Measurement on the same cohort | Previous single-query/purge run | Bounded/review run |
+|---|---:|---:|
+| No-memory correctness | 4/20 | 4/20 |
+| Recent-window correctness | 8/20 | 8/20 |
+| Native correctness | 9/20 | **20/20** |
+| Native correctness on answerable questions | 5/16 | **16/16** |
+| Direct required-evidence coverage | 34.375% | **100%** |
+| Wrong model forget proposals | 1 | **1** |
+| Executed Native purges | 91 objects | **0** |
+| Model calls | 100 | **120** |
+
+The retention partitions are identical across all 20 cases: 48 correct keep
+proposals and 91 forget proposals, of which one incorrectly targets the
+durable other-team constraint `unseen-02-e5`. That mistake is **not fixed by
+the model**. Review mode leaves all 91 suggestions pending, verifies their
+rows remain readable to an authorized caller and sends no Native Forget
+requests. No deletion is completed or approved. Reader/planner exclusion is
+local to this workflow, not a global privacy-erasure guarantee.
+
+There are **48 search requests plus 20 fresh reference validations**, with a
+per-case maximum of four searches and one validation. Both previously missed
+evidence chains are answered correctly. For example, `Copperwheel billing`
+and `Copperwheel` find the routing rule; the follow-up searches `Ledger review`
+and `Ledger` find the directory entry. The final answer is `Billing desk`,
+with both actual source events cited after fresh validation. Queries and refs
+come from observed evidence, not gold labels. Bounded truncation flags remain
+reported in all cases; full required-gold coverage is not exhaustive retrieval.
+
+The extra planning is not free: the sum of two model plans, all search/final
+reads and the final answer has **p50 28.96 s / p95 37.89 s**, versus **19.34 /
+23.25 s** before. Native searches alone have **p50 50.20 ms / p95 69.77 ms**;
+fresh validation is **52.64 / 67.36 ms**. Copilot-call p95 is **13.00 s**,
+including CLI/bridge overhead. The Copilot-call summary uses bridge-reported
+duration; answer-call timings and read-path sums use runner-observed elapsed
+time, including queue wait. The sums exclude retention/setup.
+Observed evaluation input/output usage is
+**421,659 / 12,220 tokens**, with 120 reported premium requests and no extra
+diagnostic calls. This excludes development/authoring usage and is not a bill.
+
+This is a successful known-cohort regression with increased budgets and two
+policy changes. It does not establish generalization, production retention
+correctness or an end-to-end speed improvement. The original 9/20 run and its
+destructive mistake remain published unchanged.
+
+## Selecting a separately frozen evaluation cohort
+
+`--cohort pilot-v1` remains the default and selects the original 20 cases.
+`--cohort unseen-synthetic-v1` selects 20 newly authored histories; it does not
+modify the original cases or the fixed `lexical-v2` query planner. Freeze the
+chosen dataset and implementation in a clean commit before model calls:
+
+```bash
+bash scripts/evaluate-agent-memory-containers.sh \
+  .review-artifacts/copilot-unseen-01 gpt-6-astra high --allow-copilot \
+  --query-policy lexical-v2 --cohort unseen-synthetic-v1
+```
+
+The new cohort has **139 events / 20 cases**, 10 English and 10 Japanese:
+cross-session preferences, project constraints, corrected values, explicit
+forgetting, and workflow failure lessons. Histories contain 6–8 events with
+varied evidence positions, similarly named distractors, two evidence-chain
+questions and three twice-corrected histories. Four answerable cases place
+their evidence in the recent window, rather than making that control empty
+of useful information by construction. Gold labels comprise **49 keeps /
+90 forgets, 16 scalar answers and four abstentions**.
+
+The author used the public event/retention contracts, not the evaluation
+model's answers or private previous traces. The histories and labels were
+reviewed before inference; they are nevertheless **project-aware synthetic
+authorship**, not independent human histories, blinded review, a public
+benchmark or proof of training-data exclusion. "Unseen" refers to this cohort's
+first evaluation use. Repeated runs reuse it; a new output directory is not
+proof of unseen data. Reports keep external held-out/general qualification
+flags false and do not certify prior model exposure.
+
+Model, query-planning source, retention/answer prompts and per-case scoring
+formulas are unchanged. A small report generalization supplies the selected
+case collection instead of duplicating scoring logic. Its source hash changes
+honestly: `pgag-agent-memory-cohort-recipe-v3` binds the dataset, actual scorer,
+protected prompt/case/scoring prefix, and query recipe. Previous published
+results retain their original identities. Use their recorded source revision
+for exact historical reproduction, not the current file hash.
+
+Legacy/v2 runs use 21 isolated tenant identities and at most 100 model calls,
+with no retry, query expansion or empty-query fallback. Every arm/case remains
+in the report, including invalid and unmeasured outcomes. Keeping model calls
+tool-free and passing only selected evidence prevents retrieval from hidden
+files, but is not an autonomous real-world agent or a background worker test.
+
+**Retrieval and citation are separate measurements.** Historical
+`required_source_recall` is computed from *cited* required IDs; it must not be
+interpreted as direct retrieval coverage. The new `evidence_coverage` report
+adds `retrieved_required_source_recall` from the validated, budgeted context
+actually delivered to the answerer. It preserves a valid denominator,
+unknown-before-retrieval outcomes, and non-applicable abstention cases.
+An answer failure after a known retrieval does not erase that measured context.
+No historical metric or published score is recalculated under a different rule.
+
+### First new-cohort result: generalization remains insufficient
+
+At **`c521329`**, the first `unseen-synthetic-v1` run completed **100 calls /
+60 observations** with GPT-6 Astra/high and Copilot CLI 1.0.88. No model call
+failed, required response repair or was retried. The query-planning module
+hash is exactly the one used in the prior 20/20 regression result.
+The [reviewed aggregate](../examples/copilot-memory-unseen-result.json) binds
+the separately frozen cohort, actual scorer, recipe and private artifacts.
+
+| Arm | Correct / 20 | Correct on answerable questions / 16 | Abstentions |
+|---|---:|---:|---:|
+| No memory | 4 (20%) | 0 | 20 |
+| Recent two events | 8 (40%) | 4 | 16 |
+| Native lexical memory | **9 (45%)** | **5** | 14 |
+
+All arms correctly abstained on the four explicit-forget questions. In the
+Native arm, five answerable cases received complete required evidence, one
+received half of its two-event chain, and ten received no required evidence.
+Direct retrieved coverage is **34.375%**, averaged across all 16 answerable
+cases with no unknown denominator. Citation recall happens to equal that value
+in this run; the two metrics are still computed separately. Twelve queries
+returned some context, so "nonempty recall" alone would hide substantial misses.
+The five-point advantage over recent context is not evidence of broadly
+reliable memory, nor a controlled causal comparison with the different old cohort.
+
+The traces identify three distinct gaps:
+
+- **Literal vocabulary and incomplete correction context:** `triage inbox`
+  misses the stored wording "support shifts"; `Pebblegate warranty` misses
+  the retained correction's plural "warranties". Short queries still require
+  every lexeme, and a correction need not repeat the original description.
+- **Evidence-chain retrieval:** `Copperwheel billing` retrieves the routing
+  rule but not the separate directory entry naming the desk. The answer
+  returns `Ledger` instead of the required `Billing desk`. This is one
+  incorrect non-abstained answer, despite a citation pointing to a real source.
+- **Retention:** 48 of 49 gold-keep events were kept; all 90 gold-forget
+  events were removed, but one additional durable constraint was purged.
+  The mistaken event `unseen-02-e5` belongs to another team's continuing
+  review workflow. It is not that question's answer evidence; the relevant
+  answer event survived but was missed by retrieval. Aggregate keep recall
+  98.33% and forget precision 99.17% are per-case means, not micro-averages.
+
+These are product-quality gaps, not infrastructure failures. No production
+data was used: model-selected purge affected only the explicitly consented,
+owned synthetic fixture. The finding does not authorize automatic production
+deletion or demonstrate that simply replacing the model will solve the problem.
+No case, gold label, query prompt or score was tuned after this measurement.
+Future retrieval/retention changes require a new recipe and separately reported
+reuse of this now-measured cohort.
+
+Native recall latency was **p50 43.10 ms / p95 56.27 ms** over 20 calls.
+Copilot calls, including fresh CLI/bridge overhead, were **p50 9.41 s /
+p95 12.78 s**. Query-generation + recall + answer sums were **p50 19.34 s /
+p95 23.25 s**, excluding retention/setup. Usage was **344,416 input /
+7,254 output tokens**, 100 reported premium requests, with no additional
+diagnostic model calls in this increment. These are observed usage units,
+not a verified bill or production latency qualification.
+These counts cover the evaluation transport only, not development or
+cohort-authoring assistant usage; total session billing is not measured here.
+
+## Fixed-model Copilot agent-memory pilot (2026-09-25)
+
+The product evaluation requested on 2026-09-25 is separate from database
+conformance and production HA acceptance. It asks whether an actual model makes
+useful retention/forgetting decisions and answers better with Native memory.
+It does not revive the old universal semantic percentages or compare competing
+models. The dataset and scorer must be committed before inference; results may
+not be used to silently tune the measured dataset or discard failures.
+
+The pilot contains **20 synthetic scenarios / 140 events**, split equally
+between English and Japanese: cross-session preferences, project constraints,
+corrected values, explicit forgetting, and workflow failure lessons. There are
+16 scalar answers and four intended abstentions. Gold retention/source/answer
+labels are accessible only to the scorer, never serialized into model prompts.
+Three arms share one model: `no_memory`, the last-two-event `recent_window`, and
+`pg_agmemory`. Each call starts a fresh Copilot session without CLI memory,
+custom instructions or available tools; the bridge verifies the emitted
+zero-tool/model metadata before accepting its answer.
+
+For the Native arm, the model partitions events into keep/forget proposals.
+Only the owned synthetic database executes the requested purge. A separate
+model call generates the recall query; real Native HTTP/RLS/SQL retrieval
+supplies the subsequent answer context. The harness also checks denial of a
+separate tenant's scope/object. API keys, administrator URLs and signing keys
+are never passed in model prompts or copied into the host Copilot process.
+
+```bash
+mkdir -p .review-artifacts
+bash scripts/evaluate-agent-memory-containers.sh \
+  .review-artifacts/copilot-pilot-01 gpt-6-astra high --allow-copilot --query-policy legacy-v1
+```
+
+This requires a clean committed checkout, Apple Container, Node.js and an
+authenticated host Copilot CLI. The model and reasoning effort are arguments,
+not product constants; use an available compatible Copilot model explicitly.
+Initial configuration is GPT-6 Astra/high. Model revision is managed by Copilot:
+the CLI name/version, requested/reported model and call usage are recorded,
+but exact model-weight revision is **not independently attested**.
+At most **100 application calls** are admitted: 20 retention, 20 query and
+60 answer calls. There is no application retry or repair of malformed answers.
+Copilot may consume subscription credits; failures and diagnostic probes are
+not represented as free successful calls.
+
+The overall guest run has a 40-minute ceiling; individual Copilot processes
+have a 150-second ceiling. Whole serialized answer prompts are bounded to
+8,000 UTF-8 bytes (2,000 for recent context), excluding Copilot's own system
+prompt. Actual CLI token/cache/API usage is recorded separately when reported;
+unknown usage remains null, and credit units are not presented as verified
+monetary billing. Host CLI startup and transport overhead remain part of
+observed latency, rather than being relabeled as Native retrieval latency.
+
+The report retains every planned arm/case, failed/invalid/unknown calls,
+independent keep/forget scores, mechanically graded answers, citations,
+required-source coverage and latency. Failure-inclusive answer accuracy and
+valid-answer-only accuracy have explicit denominators. Unknown destructive
+outcomes are not scored as safe. A complete run is not automatically a passing
+product: `release_qualified` remains false.
+
+This first pilot uses **lexical retrieval**, not fabricated Copilot embeddings.
+It measures caller-controlled retention/query/answer behavior, not the existing
+background extraction/compaction worker, semantic-vector quality, free-form
+reasoning, multimodal memory or a public benchmark score. Existing provider
+profiles remain user-configurable; background workers still require `local_http`
+and vectors still require their declared 768-dimensional model contract.
+The CLI bridge is evaluation-only, not a new production inference backend.
+Raw prompts/responses and journals stay private in the new output directory;
+publish only reviewed aggregate results. The harness destroys its owned
+database/API and removes temporary credentials, never an external dataset.
+
+### Lexical-v2 query planning comparison
+
+The improved policy is explicit: `--query-policy lexical-v2` (the wrapper's new
+default). It consumes the same production query-planning contract advertised by
+the real Native API, asks the selected model for 1–3 literal terms, validates
+the structured plan, and submits its compiled query through the normal SDK.
+An incompatible server contract fails before model dispatch and is rechecked
+before fixture purge. No server matching/ranking or authorization rule changes.
+
+```bash
+bash scripts/evaluate-agent-memory-containers.sh \
+  .review-artifacts/copilot-pilot-v2-01 gpt-6-astra high --allow-copilot \
+  --query-policy lexical-v2
+```
+
+In the measured `0a8be6e` comparison, the original `agent_evaluation.py` source,
+scenario/gold data, retention/answer prompts and scoring were byte-identical.
+At that revision, `legacy-v1` preserves the original recipe digest and
+unstructured query generation. V2 binds a different recipe
+digest containing the original recipe, query-planning module and advertised
+contract; raw model plans, compiled queries and policy are retained privately.
+The 100-call limit, contexts, model choice, no-retry rule and failure denominators
+are unchanged. This is a **post-diagnostic repeat of the same regression cohort**,
+not blinded held-out evaluation, a model comparison or general product acceptance.
+The first result below is never overwritten by a later improvement.
+
+#### Measured lexical-v2 result
+
+The first v2 run at **`0a8be6e`** completed all **100 model calls / 60 observations**
+with **GPT-6 Astra/high / Copilot CLI 1.0.88**. There were no malformed/failed
+model responses, application retries or browse fallbacks.
+[The reviewed v2 aggregate](../examples/copilot-memory-lexical-v2-result.json)
+binds the new recipe/module and private artifact checksums; its case digest and
+base recipe digest equal the initial experiment.
+
+| Measurement | Original query policy | Lexical-v2 |
+|---|---:|---:|
+| No-memory correctness | 4/20 | 4/20 |
+| Recent-window correctness | 4/20 | 4/20 |
+| Native memory correctness | 5/20 | **20/20** |
+| Native correctness on answerable questions | 1/16 | **16/16** |
+| Required-source recall on answerable questions | 6.25% | **100%** |
+| Correct keep / forget decisions | 40 / 100 | 40 / 100 |
+| Required events incorrectly purged | 0 | 0 |
+
+The four appropriate abstentions are retained. In a concrete trace, the first
+policy's expanded question about report locale becomes `{"terms":["report","locale"]}`,
+compiled as `report locale`; the actual Native response then contains the
+required retained event. No oracle supplies the terms or answer. RLS, time,
+deletion filters and SQL AND matching remain unchanged.
+
+Native recall measured **p50 40.99 ms / p95 52.75 ms** over 20 calls. Copilot
+calls measured **p50 8.07 s / p95 11.39 s**; the per-case query-generation,
+Native-recall and answer-call sum was **p50 18.38 s / p95 22.98 s**, including
+CLI/bridge overhead and excluding retention/setup. That sum was slower than
+the original **15.95 / 16.63 s**: this is an accuracy improvement, **not an
+end-to-end speed claim**. Input/output usage was **344,886 / 6,401 tokens**
+and 100 reported premium requests; billing remains unverified.
+
+This is a successful regression comparison on known synthetic cases, not
+independent held-out proof. All general product/release/production qualification
+flags remain false, and the original poor result remains published unchanged.
+
+### First complete Copilot measurement: product usefulness not qualified
+
+The unchanged scenario/recipe completed at **`862fb2b`**, using Copilot CLI
+**1.0.88 / GPT-6 Astra / high**. All **100 model calls** and **60 arm observations**
+completed with zero invalid/failed model responses. Each reported the selected
+model/effort and zero tools. The [reviewed aggregate result](../examples/copilot-memory-pilot-result.json)
+binds source, case/recipe digests and private report/journal checksums.
+
+| Arm | Mechanically correct / 20 | Abstentions | Correct on the 16 answerable questions |
+|---|---:|---:|---:|
+| No memory | 4 / 20 (20%) | 20 | 0 / 16 |
+| Recent two events | 4 / 20 (20%) | 20 | 0 / 16 |
+| Native lexical memory | 5 / 20 (25%) | 19 | **1 / 16 (6.25%)** |
+
+The four correct baseline results are intended abstentions, not recovered
+knowledge. Retention decisions matched the explicit synthetic policy in all
+20 cases: **40 keeps / 100 forgets**, precision/recall 1.0 and no required event
+purged. Nevertheless, Native recall returned anything in only **3/20** queries,
+and required-source recall on answerable questions was **6.25%**. Thus this
+configuration **does not demonstrate adequate useful memory**, despite correct
+retention and structurally valid answers. The five-point difference is not
+statistical evidence from a representative workload.
+
+A concrete integration mismatch is visible in the frozen traces: the model
+expanded a short question about a report locale into a natural-language
+question containing many additional terms. Native lexical search uses
+`plainto_tsquery('simple', ...)`, requiring all resulting lexemes; the retained
+event uses only a small subset of those terms. The query prompt did not teach
+that AND contract. This points to query construction/retrieval integration,
+not evidence that a different retention model is needed. No query prompt,
+dataset or score was changed after inspecting this result; a retrieval fix
+requires a new version and separately reported measurement.
+
+Native recall latency, measured separately over 20 actual calls, was **p50
+49.68 ms / p95 62.22 ms**. The 100 Copilot calls were **p50 7.31 s / p95 9.47 s**,
+including fresh CLI startup and bridge overhead. The per-case sum of model
+query generation, Native recall and model answer was **p50 15.95 s / p95
+16.63 s**; this excludes retention/fixture setup and is not a production SLA.
+Recorded input/output usage was **339,489 / 6,425 tokens**, with 100 reported
+premium requests. Credit accounting is not verified monetary billing.
+
+Four earlier harness attempts remain private evidence: unsupported container
+address lookup; a mismatched queue path (one guest dispatch unknown, zero host
+Copilot invocations observed); strict JWT startup failure; and an incorrectly
+rejected legitimate empty RLS response. The last consumed two baseline model
+calls. Two additional transport probes also consumed calls. These **four
+diagnostic model calls are separate from the completed 100**, not erased or
+pooled into its scores. Fixture-only fixes and real HTTP/SQL regressions did
+not change the case or recipe digests. Owned services were removed and no
+production data, model-generated external effects or backup erasure was used.
+
 ## v0.2.0 release identity
 
 The release profile is `M3-bounded-native-graph-v2`, digest

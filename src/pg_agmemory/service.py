@@ -2,7 +2,7 @@ import hashlib
 import hmac
 import json
 from collections.abc import AsyncIterator
-from contextlib import asynccontextmanager
+from contextlib import asynccontextmanager, nullcontext
 from typing import Any
 from uuid import UUID, uuid4
 
@@ -11,7 +11,7 @@ from pydantic import ValidationError
 
 from pg_agmemory.capture_policy import POLICY_COLUMNS, stored_policy
 from pg_agmemory.database import Connection, connect
-from pg_agmemory.lexical import JAPANESE_PROFILE, segment
+from pg_agmemory.lexical import JAPANESE_PROFILE, PROJECTED_PROFILES, segment, text_search_config
 from pg_agmemory.models import (
     AssertionHistory,
     EpisodeSummary,
@@ -30,6 +30,7 @@ from pg_agmemory.models import (
     RetrievalEvidence,
     ReviseAssertion,
 )
+from pg_agmemory.request_deadline import RequestDeadline
 
 
 class MemoryError(Exception):
@@ -41,25 +42,27 @@ class MemoryError(Exception):
 
 @asynccontextmanager
 async def principal_connection(
-    url: str, subject: str
+    url: str, subject: str, *, deadline: RequestDeadline | None = None
 ) -> AsyncIterator[tuple[Connection, Identity]]:
-    async with await connect(url) as conn:
-        async with conn.transaction():
-            await conn.execute("SELECT set_config('pgag.subject', %s, true)", (subject,))
-            row = await (
-                await conn.execute(
-                    "SELECT tenant_id,id FROM memory.principal WHERE external_subject = %s",
-                    (subject,),
-                )
-            ).fetchone()
-        if row is None:
-            raise MemoryError("unauthenticated", 401)
-        identity = Identity(tenant_id=row["tenant_id"], principal_id=row["id"])
-        # The lock survives commit and stays held through API response delivery.
-        await conn.execute(
-            "SELECT pg_advisory_lock(hashtextextended(%s, 0))", (str(identity.tenant_id),)
-        )
-        yield conn, identity
+    conn = await connect(url)
+    with deadline.connection(conn) if deadline is not None else nullcontext():
+        async with conn:
+            async with conn.transaction():
+                await conn.execute("SELECT set_config('pgag.subject', %s, true)", (subject,))
+                row = await (
+                    await conn.execute(
+                        "SELECT tenant_id,id FROM memory.principal WHERE external_subject = %s",
+                        (subject,),
+                    )
+                ).fetchone()
+            if row is None:
+                raise MemoryError("unauthenticated", 401)
+            identity = Identity(tenant_id=row["tenant_id"], principal_id=row["id"])
+            # The lock survives commit and stays held through API response delivery.
+            await conn.execute(
+                "SELECT pg_advisory_lock(hashtextextended(%s, 0))", (str(identity.tenant_id),)
+            )
+            yield conn, identity
 
 
 async def bind_identity(conn: Connection, subject: str, identity: Identity) -> None:
@@ -293,12 +296,16 @@ class MemoryService:
                     data.source_namespace,
                 ),
             )
-            await self.conn.execute(
-                """INSERT INTO memory.episode_lexical
-                   (tenant_id,episode_id,scope_id,profile,search_text)
-                   VALUES (%s,%s,%s,%s,to_tsvector('simple',%s))""",
-                (self.tenant, object_id, data.scope_id, JAPANESE_PROFILE, segment(data.content)),
-            )
+            for profile in PROJECTED_PROFILES:
+                await self.conn.execute(
+                    """INSERT INTO memory.episode_lexical
+                       (tenant_id,episode_id,scope_id,profile,search_text)
+                       VALUES (%s,%s,%s,%s,to_tsvector(%s::regconfig,%s))""",
+                    (
+                        self.tenant, object_id, data.scope_id, profile, text_search_config(profile),
+                        segment(data.content) if profile == JAPANESE_PROFILE else data.content,
+                    ),
+                )
             await self.conn.execute(
                 """INSERT INTO memory_ops.source_event
                    (tenant_id, scope_id, event_digest, request_digest, object_id)
@@ -439,19 +446,18 @@ class MemoryService:
         ).fetchone()
         if identity is None:
             raise MemoryError("not_found", 404)
-        await self.conn.execute(
-            """INSERT INTO memory.assertion_lexical
-               (tenant_id,assertion_id,revision,scope_id,profile,search_text)
-               VALUES (%s,%s,%s,%s,%s,to_tsvector('simple',%s))""",
-            (
-                self.tenant,
-                object_id,
-                revision,
-                scope_id,
-                JAPANESE_PROFILE,
-                segment(identity["subject"] + " " + identity["predicate"] + " " + data.value),
-            ),
-        )
+        content = identity["subject"] + " " + identity["predicate"] + " " + data.value
+        for profile in PROJECTED_PROFILES:
+            await self.conn.execute(
+                """INSERT INTO memory.assertion_lexical
+                   (tenant_id,assertion_id,revision,scope_id,profile,search_text)
+                   VALUES (%s,%s,%s,%s,%s,to_tsvector(%s::regconfig,%s))""",
+                (
+                    self.tenant, object_id, revision, scope_id, profile,
+                    text_search_config(profile),
+                    segment(content) if profile == JAPANESE_PROFILE else content,
+                ),
+            )
 
     async def revise_assertion(
         self, object_id: UUID, data: ReviseAssertion, key: str
@@ -548,6 +554,7 @@ class MemoryService:
             "query": segment(data.query) if data.search_profile == JAPANESE_PROFILE else data.query,
             "browse": data.query == "",
             "profile": data.search_profile,
+            "configuration": text_search_config(data.search_profile),
             "tenant": self.tenant,
             "scopes": data.scope_ids,
             "kind": data.filters.kind if data.filters else None,
@@ -564,19 +571,22 @@ class MemoryService:
             "retrieval_mode": data.retrieval_mode,
         }
         ranking = """SELECT *, CASE WHEN %(browse)s THEN 0::real
-                            ELSE ts_rank_cd(search_text,plainto_tsquery('simple',%(query)s))
+                            ELSE ts_rank_cd(search_text,
+                                            plainto_tsquery(%(configuration)s::regconfig,%(query)s))
                             END AS rank
                      FROM candidates WHERE (%(browse)s
-                       OR search_text @@ plainto_tsquery('simple',%(query)s))
+                       OR search_text @@ plainto_tsquery(%(configuration)s::regconfig,%(query)s))
                        AND NOT (id = ANY(%(required_ids)s::uuid[]))
                      ORDER BY rank DESC NULLS LAST, created_at DESC, id LIMIT %(limit)s"""
         if data.vector_query is not None:
             ranking = """WITH lexical AS (
                          SELECT id,revision,row_number() OVER (
-                             ORDER BY ts_rank_cd(search_text,plainto_tsquery('simple',%(query)s))
+                             ORDER BY ts_rank_cd(search_text,
+                                       plainto_tsquery(%(configuration)s::regconfig,%(query)s))
                                       DESC,created_at DESC,id) AS lexical_rank
                          FROM candidates WHERE %(retrieval_mode)s = 'hybrid'
-                           AND search_text @@ plainto_tsquery('simple',%(query)s)
+                           AND search_text @@
+                               plainto_tsquery(%(configuration)s::regconfig,%(query)s)
                      ), distances AS MATERIALIZED (
                          SELECT id,revision,
                                 embedding OPERATOR(public.<=>) %(vector)s::public.vector(768)
@@ -611,7 +621,7 @@ class MemoryService:
                 by_reference[(ref.memory_id, ref.revision)] for ref in data.required_memory_refs
             ]
         lexical_incomplete = vector_incomplete = False
-        if data.search_profile == JAPANESE_PROFILE or data.vector_query is not None:
+        if data.search_profile in PROJECTED_PROFILES or data.vector_query is not None:
             ordering = (
                 "ranked.fusion_score DESC,ranked.id"
                 if data.vector_query is not None
@@ -635,7 +645,7 @@ class MemoryService:
             ranked = [row for row in combined if row["id"] is not None]
             lexical_incomplete = bool(
                 data.retrieval_mode != "vector"
-                and data.search_profile == JAPANESE_PROFILE
+                and data.search_profile in PROJECTED_PROFILES
                 and coverage["lexical_incomplete"]
             )
             vector_incomplete = bool(
@@ -699,7 +709,7 @@ class MemoryService:
                 (self.tenant, data.scope_ids),
             )
         ).fetchone()
-        return {
+        result = {
             "items": [item.model_dump(mode="json") for item in selected],
             "context_pack": context,
             "search_profile": data.search_profile,
@@ -724,6 +734,12 @@ class MemoryService:
             if not selected
             else None,
         }
+        if data.include_temporal_bounds:
+            result["temporal_bounds"] = {
+                "as_of": parameters["as_of"],
+                "known_at": parameters["known"],
+            }
+        return result
 
     async def explain(self, data: Explain) -> dict[str, Any]:
         obj = await self.object(data.memory_id)
@@ -816,27 +832,47 @@ class MemoryService:
         highest = min(anchor["current_revision"], (data.before_revision or 1001) - 1)
         rows = await (
             await self.conn.execute(
-                """SELECT r.revision,lower(r.valid_time) AS valid_from,
+                """WITH revisions AS MATERIALIZED (
+                       SELECT revision,valid_time,system_time,correction_reason,epistemic_status
+                       FROM memory.assertion_revision
+                       WHERE tenant_id=%(tenant)s AND assertion_id=%(memory)s
+                         AND revision<=%(highest)s
+                       ORDER BY revision DESC LIMIT %(limit)s
+                   ), relation AS MATERIALIZED (
+                       SELECT source_id FROM memory.relation
+                       WHERE tenant_id=%(tenant)s AND id=%(memory)s
+                   ), targets AS MATERIALIZED (
+                       SELECT revision,target_id FROM memory.relation_revision
+                       WHERE tenant_id=%(tenant)s AND assertion_id=%(memory)s
+                         AND revision=ANY(ARRAY(SELECT revision FROM revisions))
+                   ), evidence AS MATERIALIZED (
+                       SELECT child_revision,parent_id FROM memory.provenance_edge
+                       WHERE tenant_id=%(tenant)s AND child_id=%(memory)s
+                         AND child_revision=ANY(ARRAY(SELECT revision FROM revisions))
+                   ), episodes AS MATERIALIZED (
+                       SELECT id FROM memory.episode
+                       WHERE tenant_id=%(tenant)s
+                         AND id=ANY(ARRAY(SELECT parent_id FROM evidence))
+                   ), refs AS MATERIALIZED (
+                       SELECT p.child_revision AS revision,jsonb_agg(
+                           jsonb_build_object('memory_id',p.parent_id,'revision',1)
+                           ORDER BY p.parent_id) AS evidence_refs
+                       FROM evidence p JOIN episodes e ON e.id=p.parent_id
+                       GROUP BY p.child_revision
+                   )
+                   SELECT r.revision,lower(r.valid_time) AS valid_from,
                           upper(r.valid_time) AS valid_to,
                           lower(r.system_time) AS recorded_at,
                           upper(r.system_time) AS known_until,r.correction_reason,
-                          r.epistemic_status,l.source_id,v.target_id,
-                          (SELECT jsonb_agg(
-                              jsonb_build_object('memory_id',p.parent_id,'revision',1)
-                              ORDER BY p.parent_id)
-                           FROM memory.provenance_edge p JOIN memory.episode e
-                             ON e.tenant_id=p.tenant_id AND e.id=p.parent_id
-                           WHERE p.tenant_id=r.tenant_id AND p.child_id=r.assertion_id
-                             AND p.child_revision=r.revision) AS evidence_refs
-                   FROM memory.assertion_revision r
-                   LEFT JOIN memory.relation l
-                     ON l.tenant_id=r.tenant_id AND l.id=r.assertion_id
-                   LEFT JOIN memory.relation_revision v
-                     ON v.tenant_id=r.tenant_id AND v.assertion_id=r.assertion_id
-                       AND v.revision=r.revision
-                   WHERE r.tenant_id=%s AND r.assertion_id=%s AND r.revision<=%s
-                   ORDER BY r.revision DESC LIMIT %s""",
-                (self.tenant, data.memory_id, highest, data.max_items + 1),
+                          r.epistemic_status,(SELECT source_id FROM relation) AS source_id,
+                          v.target_id,refs.evidence_refs
+                   FROM revisions r LEFT JOIN targets v USING (revision)
+                   LEFT JOIN refs USING (revision)
+                   ORDER BY r.revision DESC""",
+                {
+                    "tenant": self.tenant, "memory": data.memory_id,
+                    "highest": highest, "limit": data.max_items + 1,
+                },
             )
         ).fetchall()
         expected = list(range(highest, max(0, highest - data.max_items - 1), -1))

@@ -39,8 +39,11 @@ test_image="pg-agmemory-test:${run_id}"
 runtime_image="pg-agmemory-runtime:${run_id}"
 extras_image="pg-agmemory-extras:${run_id}"
 test_db="${run_id}-test-db"
+commit_db="${run_id}-commit-db"
 smoke_db="${run_id}-smoke-db"
 test_name="${run_id}-tests"
+commit_name="${run_id}-commit-tests"
+request_name="${run_id}-request-tests"
 migrate_name="${run_id}-migrate"
 key_name="${run_id}-key"
 api_name="${run_id}-api"
@@ -48,7 +51,8 @@ probe_name="${run_id}-probe"
 provision_name="${run_id}-provision"
 worker_name="${run_id}-worker"
 containers=("$worker_name" "$provision_name" "$probe_name" "$api_name" "$key_name"
-            "$migrate_name" "$test_name" "$smoke_db" "$test_db")
+            "$migrate_name" "$test_name" "$commit_name" "$request_name"
+            "$smoke_db" "$test_db" "$commit_db")
 network=default
 network_created=false
 password="${run_id}-${RANDOM}"
@@ -67,7 +71,8 @@ cleanup() {
     trap - EXIT INT TERM
     set +e
     if [[ $status -ne 0 ]]; then
-        for name in "$test_name" "$api_name" "$worker_name" "$smoke_db" "$test_db"; do
+        for name in "$test_name" "$commit_name" "$request_name" "$api_name" "$worker_name" \
+            "$smoke_db" "$test_db" "$commit_db"; do
             "$engine" logs "$name" >&2 2>/dev/null
         done
     fi
@@ -101,21 +106,32 @@ container_host() {
 }
 
 start_database() {
-    "$engine" run -d --name "$1" --network "$network" \
+    local name="$1"
+    shift
+    "$engine" run -d --name "$name" --network "$network" \
         --tmpfs /var/lib/postgresql \
         -e "POSTGRES_PASSWORD=$password" -e POSTGRES_DB=pgag_test \
-        "$postgres_image" >/dev/null
+        "$postgres_image" "$@" >/dev/null
     for ((attempt = 0; attempt < 90; attempt++)); do
-        if "$engine" exec "$1" pg_isready -h 127.0.0.1 -U postgres -d pgag_test \
+        if "$engine" exec "$name" pg_isready -h 127.0.0.1 -U postgres -d pgag_test \
             >/dev/null 2>&1; then
-            test "$("$engine" exec "$1" psql -U postgres -d pgag_test -Atc \
+            test "$("$engine" exec "$name" psql -U postgres -d pgag_test -Atc \
                 'SHOW server_version_num')" = 180006
             return 0
         fi
         sleep 1
     done
-    echo "PostgreSQL did not become ready: $1" >&2
+    echo "PostgreSQL did not become ready: $name" >&2
     return 1
+}
+
+start_commit_database() {
+    start_database "$commit_db" postgres \
+        -c synchronous_standby_names=pgag_missing -c synchronous_commit=local
+    test "$("$engine" exec "$commit_db" psql -U postgres -d pgag_test -Atc \
+        'SHOW synchronous_standby_names')" = pgag_missing
+    test "$("$engine" exec "$commit_db" psql -U postgres -d pgag_test -Atc \
+        'SHOW synchronous_commit')" = local
 }
 
 echo "Building test image with $engine..."
@@ -127,6 +143,23 @@ echo "Running containerized lint, type checks, and PostgreSQL tests..."
     -e "PGAG_TEST_DATABASE_URL=postgresql://postgres:${password}@${test_host}:5432/pgag_test" \
     "$test_image"
 remove_container "$test_db"
+
+echo "Checking canceled and expired COMMIT waits on a separate owned primary..."
+start_commit_database
+commit_host="$(container_host "$commit_db")"
+"$engine" run --name "$commit_name" --network "$network" \
+    -e "PGAG_TEST_DATABASE_URL=postgresql://postgres:${password}@${commit_host}:5432/pgag_test" \
+    "$test_image" timeout 120s pytest -q tests/test_commit_outcomes.py tests/test_commit_deadline.py
+remove_container "$commit_db"
+
+echo "Checking cumulative request deadlines and uncertain COMMITs on the owned primary..."
+# Each pytest process seeds legacy migrations and requires a fresh cluster.
+start_commit_database
+commit_host="$(container_host "$commit_db")"
+"$engine" run --name "$request_name" --network "$network" \
+    -e "PGAG_TEST_DATABASE_URL=postgresql://postgres:${password}@${commit_host}:5432/pgag_test" \
+    "$test_image" timeout 120s pytest -q tests/test_request_deadline_live.py
+remove_container "$commit_db"
 
 echo "Building and running the non-root production image..."
 "$engine" build --target adapter-extras-check --tag "$extras_image" .
@@ -243,6 +276,59 @@ print("Production readiness smoke passed: ready, schema unavailable, live, recov
 provisioned="$("$engine" run --name "$provision_name" --network "$network" \
     -e "PGAG_ADMIN_DATABASE_URL=postgresql://postgres:${password}@${smoke_host}:5432/pgag_test" \
     "$runtime_image" pg-agmemory provision --subject "${run_id}-worker")"
+"$engine" exec -i \
+    -e "PGAG_ADMIN_DATABASE_URL=postgresql://postgres:${password}@${smoke_host}:5432/pgag_test" \
+    "$api_name" python - "$provisioned" <<'PY'
+import json
+import subprocess
+import sys
+import tempfile
+from pathlib import Path
+
+identity = json.loads(sys.argv[1])
+result = subprocess.run(
+    ["pg-agmemory", "embedding-migration",
+     "--tenant-id", identity["tenant_id"], "--principal-id", identity["principal_id"],
+     "--scope-id", identity["scope_id"], "--source-name", "smoke-source",
+     "--source-revision", "v1", "--target-name", "smoke-target", "--target-revision", "v1"],
+    check=True, capture_output=True, text=True, timeout=30,
+)
+report = json.loads(result.stdout)
+assert report["format"] == "pgag-embedding-migration-v1"
+assert report["status"] == "empty" and report["eligible_revisions"] == 0
+assert report["issues"] == [] and report["blockers"] == []
+assert not report["cutover_authorized"] and not report["rollback_authorized"]
+assert not report["production_qualified"]
+print("Production embedding migration smoke passed: empty is not cutover authority")
+with tempfile.TemporaryDirectory(prefix="pgag-monitoring-") as scratch:
+    directory = Path(scratch)
+    (directory / "output").mkdir(mode=0o700)
+    policy = directory / "policy.json"
+    policy.write_text(json.dumps({"format": "pgag-monitoring-policy-v1", "rules": []}))
+    command = [
+        "pg-agmemory", "monitoring-export", "--tenant-id", identity["tenant_id"],
+        "--policy-file", "policy.json", "--output", "output/tenant.prom",
+    ]
+    exported = subprocess.run(
+        command, cwd=directory, check=True, capture_output=True, text=True, timeout=30,
+    )
+    json.loads(exported.stdout)
+    metrics = directory / "output/tenant.prom"
+    samples = metrics.read_text().splitlines()
+    assert any(line.startswith("pgag_collection_success") and line.endswith(" 1")
+               for line in samples)
+    assert metrics.stat().st_mode & 0o777 == 0o600
+    policy.write_text("{}")
+    failed = subprocess.run(
+        command, cwd=directory, capture_output=True, text=True, timeout=30,
+    )
+    assert failed.returncode == 1 and "Traceback" not in failed.stderr
+    samples = metrics.read_text().splitlines()
+    assert any(line.startswith("pgag_collection_success") and line.endswith(" 0")
+               for line in samples)
+    assert not any(line.startswith("pgag_alert") for line in samples)
+print("Production monitoring smoke passed: private atomic export and explicit collection failure")
+PY
 "$engine" run --name "$worker_name" --network "$network" \
     -e "PGAG_DATABASE_URL=postgresql://pgag_smoke:${runtime_password}@${smoke_host}:5432/pgag_test" \
     "$runtime_image" python -c '

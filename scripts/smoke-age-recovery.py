@@ -240,7 +240,7 @@ def snapshot(fixture):
         conn.execute("SET LOCAL timezone='UTC'")
         require(conn.execute(
             "SELECT version FROM public.pgag_schema_migration ORDER BY version",
-        ).fetchall() == [{"version": version} for version in range(1, 22)], "schema21_required")
+        ).fetchall() == [{"version": version} for version in range(1, 24)], "schema23_required")
         extensions = conn.execute(
             "SELECT extname,extversion FROM pg_extension "
             "WHERE extname IN ('age','vector') ORDER BY extname",
@@ -630,7 +630,7 @@ async def recover(directory):
             require(final_processing[row["table"]] == row, "rebuild_modified_operational_state")
     report = {
         "status": "passed", "scope": "bounded-isolated-enabled-age", "m3_qualified": False,
-        "schema_version": 21, "service_version": pg_agmemory.__version__,
+        "schema_version": 23, "service_version": pg_agmemory.__version__,
         "source_authority_recovery": "exact_content_only",
         "source_authority_revalidation": "explicit",
         "automatic_source_grant_refresh": False,
@@ -662,7 +662,7 @@ async def recover(directory):
 def main():
     try:
         require(sys.platform == "linux" and os.geteuid() != 0, "nonroot_linux_required")
-        require(pg_agmemory.__version__ == "0.3.1", "service_0_3_1_required")
+        require(pg_agmemory.__version__ == "0.4.0.dev1", "service_0_4_0_dev1_required")
         directory = Path(os.environ["PGAG_AGE_RECOVERY_DIRECTORY"]).resolve()
         require(directory.is_dir() and stat.S_IMODE(directory.stat().st_mode) == 0o700,
                 "private_directory_required")

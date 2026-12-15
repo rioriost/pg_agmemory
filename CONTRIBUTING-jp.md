@@ -10,6 +10,12 @@ repositoryを再初期化せずbranchで作業してください。段階的な�
 
 ## Containerを使った検証
 
+実modelの記憶評価は、推論前にcohort・prompt・query policy・採点を固定してください。
+旧結果と失敗呼出しを保持し、測定済みcaseを調整して未使用と呼び直してはいけません。
+新cohortは有料model実行前に、実Native HTTP/SQL/RLS/purgeとstandalone test imageを確認します。
+検索coverageと引用recallは別指標で、不明結果を測定済みゼロとして扱いません。
+[評価の境界](docs/EVALUATION-jp.md)を参照してください。
+
 ローカル検証は**Apple Container**を使い、Docker Desktopや無断のhost fallbackへ
 切り替えません。Apple Containerを導入・起動し、`jq`を利用可能にしたうえで、
 repository rootから実行してください。
@@ -42,6 +48,51 @@ readiness smokeでは`/readyz`の200、使い捨てDBのschema台帳を一時利
 readinessが回復することを確認します。読取り専用・時間制限付きprobeを
 livenessやresource認可と混同しないでください。
 [ADR 0014](docs/adr/0014-runtime-readiness-jp.md)を参照してください。
+COMMIT cancel検査では、存在しない同期standbyと`local`既定値で起動した
+別の所有PostgreSQL primaryを使い、対象transactionだけ`remote_apply`にします。
+共有clusterの設定は変更しません。`tests/test_commit_outcomes.py`は実際の`SyncRep`を観測し、
+そのtest backendだけをcancelして、local永続化と成功receipt/worker retryの抑止を確認します。
+warningを隠すsession既定値とCOMMIT前rollbackも対象です。通常DBでは
+missing-standby caseをskipしますが、main container runnerはCI両architectureで別途実行します。
+`tests/test_commit_deadline.py`では外部backend cancelを行わない応答期限超過と、
+所有loopback proxyによる応答喪失も検査します。固定5秒のCOMMIT budget、local状態の不明性、
+安全なconnection再利用、成功扱いのtiming sampleを出さない契約を維持してください。
+このCOMMIT専用stageはremote durabilityの認定ではありません。
+client watchdogで待機が終了することを確認するため、合成deadline probeだけstatement timeoutを
+無効にします。製品のquery制限は変更しません。
+[結果不明の契約](docs/operations/README-jp.md#unconfirmed-commit-outcomes)を参照してください。
+request deadline回帰では製品既定の30秒、累積処理、admission、本文/応答停滞と
+COMMIT不明性を別途検査します。処理29秒/エラー用1秒、cancelの意味、
+request単位の接続所有と既存のphase上限を維持してください。
+新しい所有fault primaryで、別の時間制限付きstageとしてrequest caseも実行します。
+clientの期限内終了を作るためにbackendを停止したり、RLSを緩和したり、
+client切断からbackend停止/rollback/複製完了を推論したりしないでください。
+[request契約](docs/operations/README-jp.md#native-request-deadline)を参照してください。
+opt-inの[所有HA rehearsal](docs/operations/README-jp.md#explicitly-fenced-owned-ha-rehearsal)では、
+standby replay再開前に実5秒COMMIT期限超過を測り、fencing/昇格前に完全な状態をread-only照合します。
+不明な操作を確定書込みと分け、dispatched effectを維持し、backend cancelやreplay書込みで
+測定結果を作ってはいけません。過去v1 reportはこのv2 caseを認定しません。
+v3置換先は昇格後timelineの新しい検証済みbackupから起動し、
+read-only完全状態一致、backup以降のstreaming WAL進行、旧primaryのfence再確認を要求します。
+古いdirectoryの再利用や、非同期置換をserving/同期durability承認へ読み替えることは許しません。
+別のv4 renewalでは設定前に古い前提を拒否し、制限付きwriterの`remote_apply`と、
+置換先replay停止中の実`SyncRep`を確認します。一意な合成書込み一件、元の結果不明、
+既存期限、cleanup cancel、再開禁止の契約を維持してください。
+v5接続断は所有物理複製role/senderだけを対象とし、結果不明のclient復帰を実測してから同一HBAを復元します。
+read-only完全照合を要求し、pending証跡を成功と扱ってはいけません。
+意図的な接続拒否を任意network partitionの認定と説明しないでください。
+assertion/relationの実1,000 revision境界も同じ5秒budget内の遅延制約を通し、
+replayとhistoryを検査します。migration022ではinvoker RLSとhistory/evidence/target検査を
+維持します。timeout延長、fixtureの`ANALYZE`、制約無効化、出荷済みmigrationの編集で
+退行を隠してはいけません。migration追加時は対応schema契約と旧graph artifactのstale判定も確認します。
+schema21→22の失敗fixtureはAGE publication guardとcaptured-schema制約のrollbackも検査します。
+物理PITR preflightは端点だけでなく途中WAL欠落を拒否し、backup内WALでbackup完了後のbyteを
+代用してはいけません。移行/監視commandはcore-only、管理者専用のまま、
+適格revision/digestの完全coverage、現在RLS/epoch、空集合、固定cardinality、
+収集/出力失敗を検査してください。確認/exportはcutover、rollback、再開、保持期限を承認しません。
+history pageのplan回帰は製品queryをruntime RLSと既存statement timeoutで呼び、
+generic/nested-loop-only planも対象とします。pageとlookaheadだけを限定したtarget/evidenceと
+joinし、経過時間が短いだけで保護された全履歴の再走査を見逃してはいけません。
 schema 10はjobの終端状態`cancelled`を追加します。smokeではSDKによるenqueue、
 cancel、再送、workerのidle確認、source依存先のpurgeを検査します。
 state/attempt CAS、所有者と現在の権限、audit/receiptの原子的更新、

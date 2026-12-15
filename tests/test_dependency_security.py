@@ -16,6 +16,16 @@ COMPROMISED_EMSIGN_ROOTS = frozenset({
 })
 
 
+def _version_tuple(raw: str) -> tuple[int, ...]:
+    parts: list[int] = []
+    for token in raw.split("."):
+        digits = "".join(ch for ch in token if ch.isdigit())
+        if not digits:
+            break
+        parts.append(int(digits))
+    return tuple(parts)
+
+
 def test_certifi_bundle_removes_compromised_emsign_roots_and_keeps_g1():
     certifi = pytest.importorskip("certifi")
     context = ssl.create_default_context(cafile=certifi.where())
@@ -114,13 +124,14 @@ def test_mcp_server_handles_hostile_trace_metadata_without_crashing():
 
 def test_langgraph_extra_uses_patched_sdk_without_orjson():
     pytest.importorskip("langgraph_sdk")
-    sdk_version = tuple(
-        int(part) for part in importlib.metadata.version("langgraph-sdk").split(".")[:3]
-    )
-    langsmith_version = tuple(
-        int(part) for part in importlib.metadata.version("langsmith").split(".")[:3]
-    )
-    assert sdk_version >= (0, 4, 6)
-    assert langsmith_version >= (0, 16, 12)
+    assert _version_tuple(importlib.metadata.version("langgraph-sdk")) >= (0, 4, 6)
+    assert _version_tuple(importlib.metadata.version("langsmith")) >= (0, 16, 12)
     assert importlib.util.find_spec("orjson") is None
     assert importlib.util.find_spec("meteorjson") is not None
+
+
+def test_development_eval_extra_uses_patched_transitive_dependencies():
+    pytest.importorskip("minisweagent")
+    assert _version_tuple(importlib.metadata.version("litellm")) >= (1, 102, 2)
+    assert _version_tuple(importlib.metadata.version("aiohttp")) >= (3, 14, 4)
+    assert _version_tuple(importlib.metadata.version("filelock")) >= (4, 3, 0)

@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "pg-agmemory"
-version = "0.3.1"
+version = "0.4.0.dev1"
 description = "PostgreSQL-backed agent memory with scoped evidence and deletion"
 readme = "README.md"
 requires-python = ">=3.12"
@@ -20,25 +20,47 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
-dev = ["certifi>=2026.10.19", "httpx>=0.28,<1", "pytest>=8.3,<10", "ruff>=0.11,<1", "mypy>=1.15,<2"]
-mcp = ["certifi>=2026.10.19", "mcp==2.2.0", "httpx==0.28.1", "opentelemetry-api>=1.45.2,<2"]
-hook = ["certifi>=2026.10.19", "httpx==0.28.1"]
-sdk = ["certifi>=2026.10.19", "httpx==0.28.1"]
-langgraph = [
+dev = [
+  "httpx>=0.28,<1",
   "certifi>=2026.10.19",
+  "pytest>=8.3,<10",
+  "ruff>=0.11,<1",
+  "mypy>=1.15,<2",
+]
+mcp = [
+  "mcp==2.2.0",
   "httpx==0.28.1",
+  "certifi>=2026.10.19",
+  "opentelemetry-api>=1.45.2,<2",
+]
+hook = ["httpx==0.28.1", "certifi>=2026.10.19"]
+sdk = ["httpx==0.28.1", "certifi>=2026.10.19"]
+langgraph = [
+  "httpx==0.28.1",
+  "certifi>=2026.10.19",
   "langgraph==1.2.11",
   "langgraph-sdk>=0.4.6,<0.5",
   "langsmith>=0.16.12,<1",
 ]
-providers = ["certifi>=2026.10.19", "httpx==0.28.1"]
+providers = ["httpx==0.28.1", "certifi>=2026.10.19"]
+development-eval = [
+  "httpx==0.28.1",
+  "certifi>=2026.10.19",
+  "mini-swe-agent==2.4.6",
+  "litellm>=1.102.2",
+  "aiohttp>=3.14.4,<4",
+  "filelock>=4.3.0,<5",
+]
 
 [tool.uv]
 constraint-dependencies = [
   "certifi>=2026.10.19",
+  "opentelemetry-api>=1.45.2,<2",
   "langgraph-sdk>=0.4.6,<0.5",
   "langsmith>=0.16.12,<1",
-  "opentelemetry-api>=1.45.2,<2",
+  "litellm>=1.102.2",
+  "aiohttp>=3.14.4,<4",
+  "filelock>=4.3.0,<5",
 ]
 
 [project.scripts]

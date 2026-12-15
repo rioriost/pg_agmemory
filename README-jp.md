@@ -7,6 +7,38 @@
 ローカルcheckoutディレクトリ・Pythonパッケージ・サービス名は`pg_agmemory`です。
 以下のコマンドはこのローカルcheckoutから実行してください。
 
+**M5開発: 0.4.0.dev1 / API v1 / schema 23。**
+新しい[運用foundation](docs/operations/README-jp.md#m5-operational-foundations)に、
+明示的なread-only embedding移行確認とone-shot監視exportを追加します。
+[実装と配置先受入れは別](docs/PG_AGMEMORY_IMPLEMENTATION_PLAN-jp.md#m5実装と配置先受入れの区別)であり、
+本番保持期限、capacity、RPO/RTOには対象環境とpolicyの指定が必要です。同じfoundationは
+read-only運用/複製観測、pauseを維持するPITR、所有primaryのfencingを確認するHA rehearsalを含めます。
+reportはservice起動許可、本番HA、RPO/RTO、backup保持期限の認定ではありません。
+v2 HA rehearsalではreplay停止中のCOMMIT期限超過を別途観測し、
+不明な書込みをretryせず、fencing前に物理replicaと照合します。
+v3では昇格先から新しい非同期standbyも構築しますが、
+旧primaryのrejoinやservice再開を承認するものではありません。
+v4 labは続いて同期policyを明示的に再構成し、制限付きwriterが置換先replayを待つことを観測しますが、
+servingは承認しません。
+v5 labでは所有複製接続の一時拒否も行い、接続復元後に不明COMMITを照合しますが、
+retryやservice再開は行いません。
+書込み境界では[COMMIT結果不明](docs/operations/README-jp.md#unconfirmed-commit-outcomes)を拒否します。
+同期待機cancel後のlocal commitをrollbackや複製完了とは扱わず、
+workerは再試行せず照合のため停止します。
+guard対象COMMITの応答待ちは別の[5秒local budget](docs/operations/README-jp.md#commit-acknowledgement-deadline)で制限し、
+期限超過もrollbackではなく結果不明と扱います。
+Native `/v1/` requestには、エラー応答用1秒を含む累積
+[30秒のapplication budget](docs/operations/README-jp.md#native-request-deadline)も設け、
+COMMIT中の期限超過は引き続き結果不明として扱います。
+migration022は遅延revision制約でのhistory/evidence再走査を減らし、期限とRLSは緩めません。
+[schema22移行手順](docs/operations/README-jp.md#schema-22-revision-validation)に従ってください。
+migration023では、英語stemmingとstop word除去を行う**`en-snowball-v1`**を明示選択できます。
+既定`simple-v1`と日本語の照合は変えず、既存・新規memoryに英語projectionと
+profile別query説明を追加します。
+[schema23移行手順](docs/operations/README-jp.md#schema-23-english-projections)が必要です。
+検索の選択肢であり、失敗したv6 model評価を修復済みとは主張しません。
+公開済みM4 releaseと証跡は変更しません。
+
 **M4 integration pilot: v0.3.1 / API v1 / schema 21。**
 管理者専用[source-access coordinator](docs/operations/README-jp.md#m4-durable-source-access-coordinator)で、
 通知順序を永続管理し、read leaseを原子的に更新します。
@@ -307,7 +339,7 @@ Docker baseは`SSL_CERT_FILE=/etc/ssl/certs/ca-certificates.crt`でOS CA bundle�
 non-root production smokeはこの設定とroot CA storeにCAがあることを検査します。
 対象のlocal実libpq TLS、runtime CA検査、local full suiteは合格し、native CIは合格しました。
 成功したv24 Azure実行は明示DSN CA fileを使い、このimage既定値の検証ではありません。
-任意の`pg-agmemory[providers]`は**httpx==0.28.1**を追加し、新しい依存versionや
+任意の`pg-agmemory[providers]`は**httpx==0.28.1**と`certifi>=2026.10.19`を追加し、
 provider専用schema migrationはありません。schema 11のmigrationはcapture policy用です。
 同じcore distributionであり、独立SDKやPyPI公開の主張ではありません。
 typedな`pg_agmemory.providers` library、またはoperator command
@@ -636,6 +668,39 @@ schema 11はcapture policy migration 011を要求し、依存version/artifact固
 [照会例と更新](docs/operations/README-jp.md#checkpoint-head-lookup)、
 [ADR 0018](docs/adr/0018-checkpoint-head-jp.md)を参照してください。
 
+## Lexical recallのquery計画
+
+Lexical recallは**全lexeme一致**であり、自然文の意味検索ではありません。
+英語stemmingもないため、疑問文の文法語や同義語を足すと一致しなくなります。
+Native `Recall.query` schema、MCP tool、hook schema、認証済みcapabilitiesで
+`pgag-lexical-query-v1`の説明を共有します。SQL ranking、認可、時間/削除filter、
+request上限、既定の検索modeは変更しません。
+
+選択したLLMへ`pg_agmemory.query_planning.lexical_query_prompt(question, search_profile)`を渡し、
+`{"terms":[...]}`応答を`parse_lexical_query_plan`で検証します。
+`plan.query`を通常の`Recall`へ渡します。計画は短いliteral term 1～3個に限定し、
+正答の推測や検索operator、空queryへの無断置換を行いません。
+serverへのLLM呼出し、query書換え、OR検索、browse fallbackは追加しません。
+[query契約](docs/operations/README-jp.md#lexical-query-planning)と
+[別versionの比較](docs/EVALUATION-jp.md#lexical-v2-query-planning-comparison)を参照してください。
+
+明示的な追加探索には`pg_agmemory.bounded_recall`が既定で計画2 round・scoped検索4回までと、
+その後の最新required-reference検査を提供します。
+`planning_schedule="sequential-v1"`を明示選択すると最大4 round・各1 queryとなり、
+各結果を次の計画へ反映します。Native読取は4回＋検査のままですが、model call上限は増えます。
+`evidence_selection="round-robin-v1"`を選ぶと、先に採用した8件を固定せず、
+queryごとの検索結果から上限内の根拠を再選択します。
+既定は`first-admitted-v1`のままで、いずれもNative rankingは変更しません。
+独立した`search_prompt(..., planner_policy="discovery-v2")`は、
+関係/意図の手掛かりと明示的な語形の検索仮説を重視します。
+既定plannerは`literal-v1`を維持し、serverのstemmingは変更しません。
+逐次callerは`planner_policy="sequential-v3"`と検証済み`planning_feedback`を使い、
+早期終了時はそれ以上の計画呼出しを行いません。
+`pg_agmemory.retention_review`はmodelのforget提案を削除承認にせず保留します。
+caller所有のopt-in workflowであり、server全体の認可を変えたり、
+pending rowを全clientから読めなくしたりするものではありません。
+[上限とreview契約](docs/operations/README-jp.md#上限付き追加検索と保持review)を参照してください。
+
 ## Exact structured recall filters
 
 **既存recall filter契約を維持します。v0.0.26実装はlocal・native CI検証済みです。**
@@ -802,7 +867,8 @@ PostgreSQL 18.6/pgvector 0.8.6固定imageと依存版は維持します。
 python -m pip install '.[sdk]'
 ```
 
-任意の`pg-agmemory[sdk]` extraが追加するのは**httpx==0.28.1だけ**です。
+任意の`pg-agmemory[sdk]` extraは**httpx==0.28.1**と`certifi>=2026.10.19`を追加します
+（`uv.lock`では修正済み`certifi 2026.11.20`に固定）。
 FastAPI、psycopg、Janomeを含む既存core distributionのままであり、
 独立した軽量SDK packageでも、PyPI公開済みという主張でもありません。
 PEP 561の`py.typed` markerを追加します。`mcp`/`hook`が提供するHTTPXでも
@@ -1341,13 +1407,15 @@ JWT検証には`PyJWT[crypto]>=2.15.1,<3`を必須とし、`uv.lock`では2.15.1
 RS256のみの署名検証、信頼する固定鍵、issuer・audienceの検査は引き続き必須です。
 回避策としてHMACやtokenが指定するJWKS URLを許可しないでください。
 
-任意のHTTP、MCP、LangGraph adapterには`certifi>=2026.10.19`（`uv.lock`では侵害された
+任意のHTTP、MCP、LangGraph、development-eval環境には`certifi>=2026.10.19`（`uv.lock`では侵害された
 `emSign` rootを除去し影響のない`emSign Root CA - G1`を維持する2026.11.20に固定）、
 `opentelemetry-api>=1.45.2,<2`（`uv.lock`ではW3C `traceparent`/`tracestate`伝播解析の
-入力長を制限する1.46.1に固定）、および`[langgraph]`向けに`langgraph-sdk>=0.4.6,<0.5`と
+入力長を制限する1.46.1に固定）、`[langgraph]`向けに`langgraph-sdk>=0.4.6,<0.5`と
 `langsmith>=0.16.12,<1`（`uv.lock`では`orjson`を除去し`meteorjson`へ移行した0.4.17と
-0.16.12に固定）を必須としています。更新を適用するには、新しいlockからアプリケーション
-imageとadapter環境を再構築してください。既存のimageや稼働中の配置は自動では変わりません。
+0.16.12に固定）、および`[development-eval]`向けに`litellm>=1.102.2`、`aiohttp>=3.14.4,<4`、
+`filelock>=4.3.0,<5`（`uv.lock`では1.113.5、3.14.5、4.6.1に固定）を必須としています。
+更新を適用するには、新しいlockからアプリケーションimageとadapter環境を再構築してください。
+既存のimageや稼働中の配置は自動では変わりません。
 
 **v0.0.26はschema 11とmigration `011_capture_policy.sql`を要求します。** 既存schema 10 DBには
 [schema 11保守更新](docs/operations/README-jp.md#schema-11-scope-capture-policy-upgrade)を使います。
@@ -1519,7 +1587,10 @@ repositoryのDocker test/runtime imageは意図的に3 extraすべてを含み�
 
 任意の`pg-agmemory[mcp]` package extraを導入するか、v0.0.26のtest/runtime両stageに
 `mcp`・`hook`・`sdk`を含むrepository imageを使用します。
-MCP extraは公式**mcp 2.2.0** SDKと**httpx 0.28.1**を固定しています。
+MCP extraは公式**mcp 2.2.0** SDKと**httpx 0.28.1**を固定し、
+`certifi>=2026.10.19`および`opentelemetry-api>=1.45.2,<2`を必須としています
+（`uv.lock`では上流のroot CA更新およびW3C trace伝搬修正を含む`certifi 2026.11.20`と
+`opentelemetry-api 1.46.1`に固定）。
 checkoutでは`uv sync --frozen --extra mcp`でlock済み環境を準備できます。
 信頼するlocal MCP hostから次を起動します。
 

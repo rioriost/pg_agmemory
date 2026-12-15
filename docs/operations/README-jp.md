@@ -7,6 +7,483 @@
 purge訓練、schema reset、restore実験を含む破壊的操作は、
 使い捨てtest DBだけを対象とし、業務DBや実userの履歴には実行しないでください。
 
+## M5 operational foundations
+
+開発identityは**0.4.0.dev1 / API v1 / schema 23**、
+stageは`m5-production-candidate`です。M5完了や本番認定ではありません。
+foundationとしてread-only運用/複製証跡、SQL-only物理PITR lab、
+所有primaryのfencingを明示確認するHA rehearsalを追加します。
+公開済みv0.3.0/M4の証跡は元のidentityを維持します。
+
+### Schema-23 English projections
+
+`023_english_fts.sql`で明示選択の`en-snowball-v1`を追加し、
+tombstone対象を除いたcanonical episodeとassertion revisionの英語projectionをbackfillします。
+新規書込みは日本語・英語projectionを同じtransactionで維持します。
+callerが`simple-v1`を維持しても、projection容量と書込み/migrationの処理量は増えます。
+本番での負荷やmigration時間は未認定で、migrationにmodel callや外部副作用はありません。
+
+API、worker、管理writerを停止/drainし、不明COMMITを照合してbackupした後、
+schema23の対応componentで`pg-agmemory migrate`を実行します。
+失敗時はprofile制約・projection・AGE guard・ledgerをまとめてrollbackします。
+simple/日本語の照合、RLS、時間・source・削除の確認は緩めません。
+新schemaへ旧codeを接続せず、in-place downgradeも行いません。
+rollbackには隔離したschema22 backupと対応component、最新削除/source authorityの確認が必要です。
+
+schema20/21/22のgraph generationとreceiptは履歴であり、現在のserving許可にはしません。
+旧AGE projectionをdisableし、schema23 artifactを明示build/record/publishしてから有効化します。
+recovery snapshot/bundleとmanifestもschema23で作り直し、旧証跡を読み替えません。
+現行graph resource recipeはworkloadと閾値を維持したv7/schema23です。
+v6/schema22 recipeは別途保存し、新しい性能認定にはしません。
+
+### Schema-22 revision validation
+
+migration `022_bounded_revision_checks.sql`は、遅延assertion-history/relation-shape制約の
+invoker functionを置き換え、既存の1,000 revision上限でhistory/evidence/targetを
+繰り返し走査する処理を減らします。system-timeの連続性、正確なhead、evidence、
+typed target、呼出し元から見える行の検査は維持します。既存migration、triggerの遅延設定、
+RLS、権限、5秒COMMIT budgetは変更しません。COMMIT時の遅延検査もbudget内であり、
+制限対象外のphaseには移しません。
+AGE receipt guardも新しい有効publicationにschema22を要求しますが、
+無効化されたschema20/21履歴は保持します。
+
+API、worker、管理writerを停止/drainし、schema22の対応codeで`pg-agmemory migrate`を実行します。
+COMMIT結果不明があれば先に照合し、migrationを再試行/再開の許可として扱いません。
+移行後DBにschema21 componentを接続しないでください。AGEを再選択する前に旧投影を
+明示disableし、schema22 artifactをbuild/record/publishします。旧receiptは履歴であり、
+serving権限ではありません。復旧証跡も選択schemaと正当なsource/deletion状態に合わせます。
+in-place downgradeはなく、rollbackには隔離したschema21 backupと対応componentを使います。
+migration ledger行の削除では戻せません。公開済みschema21/M4認定はschema22の認定ではありません。
+
+upgrade回帰ではcanonical validatorだけでなく、AGE projection guard/captured-schema制約も
+rollbackと成功時の置換を検査し、関数identity、invoker security、grant、RLS、triggerを確認します。
+物理PITR preflightも端点二つだけでなく、manifestに基づくbackup区間からnamed targetまでの
+WAL連続性を要求します。labの16 MiB segment sizeを測定し、timeline/segment境界を扱い、
+backup内WALをbackup後の必要byteの代用にしません。実PostgreSQL recoveryが最終replay検査です。
+
+これらはbackup保持期限の強制ではありません。配置先でexpiryを実装する前に、
+storage backend/inventory、復元window、legal hold、独立保護した最新deletion/source authorityを指定します。
+WAL削除で有効backupの復元windowを壊す可能性があり、file ageやmetadata receiptだけでは
+安全な削除を証明できません。
+
+### Embedding-space migration readiness
+
+```bash
+pg-agmemory embedding-migration \
+  --tenant-id "$TENANT_ID" --principal-id "$PRINCIPAL_ID" --scope-id "$SCOPE_ID" \
+  --source-name "$SOURCE_MODEL" --source-revision "$SOURCE_REVISION" \
+  --target-name "$TARGET_MODEL" --target-revision "$TARGET_REVISION"
+```
+
+管理者専用read-only確認で`PGAG_ADMIN_DATABASE_URL`を使い、
+指定principal/scopeをruntime RLSで評価します。vector生成、provider呼出し、
+model登録/削除、application設定変更、cutover承認は行いません。
+既存embedding uploadとrecallは明示model identityを選択でき、global model pointerは追加しません。
+
+`pgag-embedding-migration-v1` reportは両spaceの適格revisionとinput digestの完全coverageを比較します。
+時間条件、現在認可、epoch、model上限、targetへの書込み権限を扱い、
+embedding件数の一致だけをcoverage一致とはしません。必要なscopeを`--scope-id`で繰り返し指定し、
+`--as-of`、`--known-at`、expected epochの組でsnapshot条件を明示できます。
+source/targetのinput formatは別々に宣言し、revisionは最大10,000、問題sampleは最大100に制限します。
+
+`ready`は空でない適格集合と両spaceの完全coverageを要求します。
+`incomplete`はprojection欠落、`blocked`は非対応/stale/書込み不可など、`empty`は空でありreadyではありません。
+exit 0は確認結果の生成成功で、serving切替の承認ではありません。
+出力には限定された認可済みreference IDを含むため非公開に保持します。
+DB利用不能をzero/complete coverageとして返しません。
+
+移行では旧model identityとprojectionを保持し、承認済みtarget embeddingを既存明示uploadで投入した後、
+同じprincipal/scope/時間条件を再評価します。最新の認可、coverage、model動作を確認してからcaller設定を変更します。
+明示的な切戻し用に旧設定/projectionを保持しますが、失効・削除・revision/epoch変更後の
+rollbackを古いreportで承認してはいけません。model品質、provider attestation、推論費用、
+retirement、本番受入れは別の所有判断です。
+
+### One-shot monitoring export
+
+`pg-agmemory monitoring-export`は既存read-onlyのoperations/replication観測を
+Prometheus textfileへ出力します。daemon/HTTP endpointは追加せず、tenant admission barrierも取得しません。
+二つのsnapshotは**一体のatomic snapshotではなく**、複製統計も既存の観測上の制約を維持します。
+
+運用者所有のprivate作業directoryと明示JSON policyを用意します。
+例えば次はalert閾値を指定しない**収集専用**policyです。
+
+```json
+{"format":"pgag-monitoring-policy-v1","rules":[]}
+```
+
+```bash
+pg-agmemory monitoring-export --tenant-id "$TENANT_ID" \
+  --policy-file monitoring-policy.json --output metrics/tenant.prom
+```
+
+`PGAG_ADMIN_DATABASE_URL`を使い、model/planner環境から分離してください。
+policy/outputはtraversalやsymlinkのないlocal相対pathです。
+出力directoryは事前に作成し、所有者限定でatomic置換可能にします。出力fileは`0600`で、
+metadataをworld-readableにせず、collectorに必要な読取り権限を明示設定します。
+ruleを指定する場合は対応する固定code、比較operator、数値threshold、severityを宣言します。
+本番閾値は推測せず、不明な観測をzeroや正常alertとは扱いません。
+
+収集成功ではatomic公開してexit 0となり、alert発火/不明の場合も同じです。
+policy/DB失敗では`pgag_collection_success=0`だけの失敗fileへ置換し、
+観測/alert sampleを省いてexit 1となります。公開失敗はexit 1で旧fileが残る場合があり、
+引数不正や管理URL欠落はexit 2で同様に旧出力が残る場合があります。
+callerはexit status、収集成功、**freshness**を監視し、古い成功fileを現在の正常性と解釈しないでください。
+
+重複起動しない外部schedulerを使います。collector履歴・保持期限、
+unknown/freshness alert、配送、incident対応は配置先の責任です。
+exporterは外部effect確定、grant変更、job retry、replica昇格、
+service再開承認、backup expiryの証明を行いません。
+
+### Read-only operations status
+
+```bash
+pg-agmemory operations-status --tenant-id "$TENANT_ID"
+```
+
+agent tokenではなく`PGAG_ADMIN_DATABASE_URL`を使います。
+管理credentialをplanner、reader、source messageから分離してください。
+接続時から`default_transaction_read_only=on`とし、一つのrepeatable-read/read-only
+transaction内でschema/pgvector pinを確認し、UTCと一つのDB時計値でleaseを評価します。
+tenant/epoch取得後、一つの集約statementで固定サイズのmetadataを返します。
+接続・statement・lock timeoutは各5秒で、応答や表示の前にconnectionを閉じます。
+
+**tenant advisory barrier、row lock、claim、更新、purge、mutationは行いません。**
+pollのために並行処理を停止せず、一貫したsnapshotを返すだけで、即時のadmission判定ではありません。
+件数はそのMVCC snapshotの正確な値で、sampleや黙った切捨てではありません。
+timeout/DB障害は既存の秘匿化された管理errorとなり、0件の成功応答で代用しません。
+既存管理roleを要求し、新observer roleや公開HTTP監視endpointは追加しません。
+
+| Report section | 意味と制限 |
+|---|---|
+| `jobs` | 固定state別件数、期限到来pending、期限切れrunning lease、active epoch差分、最古due age。claim/retryはしない |
+| `calls` | job purge後も残るunknown/success/failure、billing unknown、予約input/output上限。実課金額/tokenではない |
+| `source` | 保存済み判断、terminal/期限切れ状態、正確な現行read lease。期限内membership設定と保存leaseの不一致を別計上し、source/dataset/subject labelは出さない |
+| `deletions` | purge/blocked receipt、legacy manifest、target件数。`backup_retention_verified`はfalse |
+| `graph` | registry有効状態とepoch/schema一致だけ。`serving_verified`はfalseで、AGEのcanonical/物理完全性は検査しない |
+
+要求されたtenant IDとservice/schema identityは含みますが、本文、payload、credential、
+job/principal/scope ID、source label、署名鍵、graph名/digestは含みません。
+warning語彙は固定でexit0です：
+`standby_snapshot`、`job_lease_expired`、`job_epoch_drift`、`billing_unknown`、
+`source_lease_expired`、`source_grant_mismatch`、`legacy_deletion_manifest`、
+`graph_registry_stale`。operator確認用の事実であり、health判定ではありません。
+command errorはexit1、引数不正や管理URL未設定はexit2です。
+`unexpected_grants`は想定外の空permission配列も含む設定不一致件数であり、
+不正な読取りが発生した証拠ではありません。
+
+`primary_snapshot`は照会時にそのPostgreSQLがrecovery中でなかったことだけを示します。
+leader fencing、quorum、現行source ACL、安全な起動を証明しません。
+standbyでは`in_recovery:true`、`primary_snapshot:false`を明示します。
+`restore_authorized`、`source_authorization_verified`、`production_qualified`は常にfalseです。
+on-demand reportであり、metrics履歴保存や`/readyz`の代用ではありません。
+自動収集/保持、本番alert policyは別の作業です。
+
+### Read-only replication observations
+
+```bash
+pg-agmemory replication-status
+```
+
+管理者専用の**cluster全体**のcommandで、`PGAG_ADMIN_DATABASE_URL`と
+`operations-status`と同じread-only接続guardを使います。
+local recovery role、観測sessionの`synchronous_commit`、同期standby設定の有無、
+roleに応じたWAL位置、sender/receiver/slot件数を返し、logical senderとphysical standbyを分離します。
+peer address、user/application/slot名、接続文字列は返さず、応答前に接続を閉じます。
+
+PostgreSQLのlive複製統計は**原子的なMVCC snapshotではありません**。
+観測sessionの設定で全writerのpolicyを証明できず、
+streaming senderだけでもleader fencing、quorum、損失上限を証明できません。
+`statistics_atomic`、`writer_policy_verified`、`fencing_verified`、
+`promotion_authorized`、`production_qualified`はfalseを維持します。
+lag推定、healthy/leader判定、昇格推奨は作りません。
+固定warning（`standby_replay_paused`、`standby_receiver_not_streaming`、
+`synchronous_standby_missing`、`session_commit_not_remote_apply`、
+`inactive_replication_slots`）でもexit0、command障害は明示的な秘匿化errorです。
+複製設定、slot、replay状態、admission policyは変更しません。
+
+### Paused physical PITR lab
+
+```bash
+mkdir -p .review-artifacts
+bash scripts/test-pitr-containers.sh .review-artifacts/m5-pitr-local container
+# native Linux Docker hostではcontainerをdockerに変更する。
+```
+
+出力は**新規・非公開・project相対directory**で、既存の非symlink親が必要です。
+外部DB接続設定は拒否し、使い捨ての名前付きresourceと非公開credentialだけを生成します。
+PostgreSQL 18.6 / pgvector 0.8.6の固定imageを使用します。
+`PGAG_PITR_RUNTIME_IMAGE`でcaller所有の対応runtimeを指定でき、そのimageは削除しません。
+未指定なら専用runtimeをbuildします。Python/DB処理はLinux container内で行い、
+host venvを使いません。
+
+`pg_basebackup`と`pg_verifybackup`を実行し、**basebackup後**にNative episodeを追加・確定して、
+named restore pointを作成します。後続episodeとterminal source通知で意図的な差分を作り、
+WAL switchと実archive完了を確認します。物理fileを非公開でcopy/hashしてsource primaryを破棄し、
+それらのfileから新しいrestoreを起動します。
+`recovery_target_action=pause`でnamed pointに停止し、recovery/read-onlyを維持し、
+実際の書込み試行を拒否することが必要です。Memory API/workerは起動せず、server昇格もしません。
+
+古いepisode/checkpointとbackup後のtarget episodeが残り、target後のepisodeは存在せず、
+cluster/timeline identityとfingerprintがtargetに一致し、
+source cursorは後続referenceと異なることを確認します。
+新operations-statusも実際のpause中standbyで検証します。
+過去の物理状態が一致しても`restore_authorized:false`を維持します。
+起動前に最新source/削除義務を別途照合し、明示的に承認する必要があります。
+
+上限はbasebackup 512 MiB、WAL 16 segments/256 MiB、archive/target待機各90秒です。
+終端の`pgag-pitr-drill-v1` reportは測定済み成功と失敗を区別し、
+未測定の`latest_state_matches`はnullとして架空の不一致を作りません。
+phase秒数は観測値で、**RTO保証ではありません**。
+SQL-only PostgreSQLが対象であり、物理AGE復元、promotion、failover/partition fencing、HAは扱いません。
+
+backup/WALにはDB role、秘密鍵/state、合成payloadが含まれます。
+出力directory全体を非公開に保ち、**release asset**や外部metrics uploadにしないでください。
+一時credential fileと所有container/imageは削除しますが、非公開証跡/物理copyはoperator用に保持します。
+保持期限と破棄は自動化しません。このlabのbackup/archive/restoreは同一host/failure domainなので、
+`production_qualified:false`、`host_failure_domain_independent:false`が必須です。
+本番storage耐久性、RPO/RTO、backup保持期限強制の認定ではありません。
+
+### Explicitly fenced owned HA rehearsal
+
+```bash
+mkdir -p .review-artifacts
+bash scripts/test-ha-containers.sh .review-artifacts/m5-ha-local \
+  --allow-owned-promotion container
+```
+
+opt-inは**resource作成前**から必須です。この実行が作成する使い捨てstandbyだけを対象とし、
+本番昇格APIにはしません。外部DB、不正/既存出力path、所有外candidateは拒否します。
+`PGAG_HA_RUNTIME_IMAGE`で対応するcaller所有runtimeを指定でき、そのimageは削除しません。
+固定SQL-only PostgreSQL/pgvector image、非公開物理copy、所有resource cleanupはPITR labと同じです。
+どちらもAGE物理復元の認定ではありません。
+
+管理者、Native writer、replicationのcredentialを分離し、物理standbyとbasebackup manifestを検証して、
+slotを作らず一つのphysical streaming peerを確立します。
+所有primaryを`remote_apply`に設定し、観測sessionだけでなく
+**実際の制限付きwriter接続**でpolicyを確認します。
+通常書込み二つと、短いreplay pause中の書込み一つを確定します。
+1秒未満のpause中にwriterの`SyncRep`待機と未応答を観測してからresumeし、
+COMMITのcancel/retryはしません。静止状態の切替前に、確定状態がreplicaへ一致していることも確認します。
+
+v2 drillでは別の合成書込みに対してreplayを停止し、製品共通COMMIT guardを使います。
+実際の`SyncRep`を観測し、固定5秒の応答watchdogで`commit_outcome_unknown`となり、
+client接続が閉じ、成功receiptを返さないことを要求します。
+**replay再開前**にclientの復帰を測定し、backend cancel/停止で結果を作りません。
+既存のquery/lock/COMMIT上限は維持します。
+`SyncRep`待機中はPostgreSQLのactive-transaction配列からまだtransactionが除去されず、
+別の通常snapshotからreceiptが見えるとは限りません。復帰前の証跡は待機とlocal WAL flushの
+下限の観測であり、MVCC上のreceipt可視性やcommit record/複製のwatermarkとは扱いません。
+receiptの可視性と完全な内容はreplay再開後に確認します。
+
+その後replayを再開し、primary/standbyの完全な状態をread-onlyで照合します。
+結果不明の書込みidentityは確定済み3件と分けて保持し、same-key replay、
+retry、補償mutation、effect実行で一致を作りません。
+`reconciled.json`は後の観測であり、元の結果不明を確定receiptへ遡及変更しません。
+一致を確認してから既存のfence/promotion手順へ進みます。
+
+元primaryが存在する間の実promotion guard呼出しは拒否しなければなりません。
+そのprimaryだけを破棄し、同一IDのinspect/execが失敗し、engine自体は応答することを確認して
+初めてgateを開きます。candidateの物理system identity、timeline、
+read-only recovery roleを再確認してから`pg_promote`を実行します。
+fencingはliveな所有harnessの事実であり、JSON宣言や`replication-status`の推奨で代用しません。
+
+timeline更新後、照合済みcontent/processing fingerprint、source cursor、
+dispatched tool-effect状態の完全一致が必要です。effectは実行/retryしません。
+その後に名前を固定したNative serviceのread/write probe一つだけを実行し、
+HTTP service、agent、worker daemonは起動しません。
+昇格先には**新しい同期standbyがない**ためdegradedを明示し、`serving_authorized`はfalseです。
+隔離testの切替であり、汎用自動failover controllerや継続的な損失ゼロ配置ではありません。
+
+v3 drillは続いて、昇格先の新しいbasebackupから**新しい非同期置換standby**を構築します。
+archive前と新しい所有containerへ展開した後にmanifestを検証し、
+旧primaryのdirectoryや旧timelineのbackupをrejoinの近道として再利用しません。
+probe後のcanonical/processing fingerprint、source cursor、dispatched effectを
+read-only recoveryで完全照合し、物理identity、昇格後timeline、元の結果不明証跡も維持します。
+
+置換先のstreaming開始後、所有昇格先で時間制限付きWAL switchを行い、
+新backupより先の明示的な追従targetを作ります。その位置までのreplayは物理streamingの観測であり、
+新しいmemory mutation、effect再実行、将来のremote durabilityの証明ではありません。
+その後hostは、応答するengineで旧primary不在を再確認します。
+この置換stageでは同期policyを復元せず、新senderは非同期、昇格先writer policyは`on`を維持し、
+`serving_authorized`はfalseです。`pg_rewind`、古いdirectory再利用、partitionしたprimaryのrejoin、
+自動failback、独立host/storage failure domainは認定しません。
+
+v4 drillは置換検証とhostのfence再確認の後、別の**明示的な所有同期再構成phase**を追加します。
+設定変更前に置換baselineの完全一致、物理identity、昇格後timeline、期待する非同期senderを
+再確認し、証跡欠落や変更は設定前に拒否します。その後、所有昇格先だけを
+`FIRST 1 (pgag_m5_replacement)`、`synchronous_commit=remote_apply`に設定します。
+
+管理snapshotだけでなく、新しい制限付きwriter接続でpolicyを検証します。
+一意なidentityの合成observe一件を製品共通COMMIT guardと既存のquery/lock/COMMIT 5秒上限で実行します。
+置換先replayを1秒未満停止し、実`SyncRep`と未応答を観測してから再開し、guard対象COMMITの成功を待ちます。
+primary/replicaの完全状態と宣言した一件だけの差分を比較し、
+以前の結果不明証跡、source判断、checkpoint、dispatched effectを維持します。
+最後に旧primary不在を再確認します。
+
+以前の非同期置換証跡を同期状態へ書き換えません。不明mutationのretry、service/worker起動、
+effect実行、本番運用の承認は行いません。予期しないcancel、COMMIT不明、設定途中の失敗、
+状態不一致では成功renewal receiptを作らずlabを停止します。
+
+v5 drillは続いて、所有pairで**制御した複製接続断**を検査します。
+hostは昇格先のHBAを保存し、`pgag_ha_replication`による物理複製だけを拒否するruleを先頭へ追加します。
+管理者・Native接続は変更せず、reload/rule確認後に`pgag_m5_replacement`のsender一件だけを停止します。
+host firewall、共有cluster、replay pause、同期policy緩和、自動昇格は使いません。
+standbyはread-onlyで稼働を続けますが、再接続は拒否されます。
+
+renewal後baseline、role/lineage、streaming不在を検証してから、
+一意な制限付きwriterのobserve一件で実`SyncRep`と既存5秒COMMIT watchdog期限超過を要求します。
+**接続許可の復元前**にclient復帰、接続破棄、`commit_outcome_unknown`を観測します。
+backend cancelや復帰前のMVCC receiptを結果の証拠にしません。
+`disconnect-pending.json`は非公開の未完了証跡であり、成功receipt、retry指示、passed reportではありません。
+
+hostは元HBAをbyte単位で一致するよう復元してreloadします。
+その後だけread-only照合で同一同期peerを待ち、両nodeのprivate receiptと完全状態を比較し、
+宣言した一件だけの差分を許します。二つの不明結果は確定書込みと区別して保持し、
+same-key replay、補償書込み、effect実行は行いません。最後に旧primaryのlive fenceを再確認します。
+stage失敗ではharnessを停止して所有resourceをcleanupし、失敗試行をpassedへ上書きしません。
+
+これは意図的に拒否した複製接続であり、**network blackhole、任意partition、primary rejoin、
+本番損失上限の認定ではありません**。複製接続の復元はservice/worker再開の承認にもなりません。
+
+終端`pgag-ha-drill-v5` reportは測定した事実と未測定nullを分けます。
+backupは512 MiB、readiness待機90秒、昇格待機30秒を上限とし、phase時間をRTOとは扱いません。
+`uncertain_commit_reconciled`には対応する結果不明とreplicaの実測証跡が必要で、
+stage欠落をpassedにはできません。置換backup検証、完全状態証跡、最後のlive fence再確認も必須です。
+renewal独自のwriter/wait/状態証跡と最後のlive fence確認も必要です。
+接続断後の照合と最後のlive fence確認も必須で、pendingだけの証跡をpassedにしません。
+referenceは`pgag-ha-reference-v5`を使い、過去v1/v2/v3/v4 reportを追加caseの認定へ読み替えません。
+`production_qualified`、`host_failure_domain_independent`、
+`network_partition_qualified`、`commit_timeout_qualified`、`automatic_failover`、
+`automatic_service_start`、`serving_authorized`、`effect_reexecution`はfalseを維持します。
+物理copy/reference fileは非公開で、release assetにはしません。
+
+**一般的な同期wait cancelは引き続き本番gateです。**
+PostgreSQL 18.6の[`SyncRepWaitForLSN`](https://github.com/postgres/postgres/blob/REL_18_6/src/backend/replication/syncrep.c)は、
+local commit済みでもwarningで同期待機を中断する場合があります。
+timeout/cancelをrollbackやremote durabilityの証明にしてはいけません。
+短い確定pauseと別のwatchdog期限超過/照合caseは、application全体のtimeout/cancel、
+network partition、応答喪失、rejoinの認定ではありません。特にfencing前にreplayを再開して
+一致を確認するため、追従状況が不明なreplicaの昇格やpartitionしたprimaryの復帰ではありません。
+`remote_apply`やこのdrill成功から、本番RPOゼロを推論しないでください。
+
+### Unconfirmed COMMIT outcomes
+
+Native mutation、workerのclaim/reservation/heartbeat/publication、管理変更、
+recovery apply、migration、lexical rebuild、provisionの書込み境界は、
+共通の同期/非同期COMMIT guardを使います。psycopg notice callback内では例外を投げず、
+COMMIT中の安全な診断fieldだけを記録します。COMMIT直前にtransaction-localでWARNING配信を
+有効にし、warningを隠すsession既定値による検出回避を防ぎます。PostgreSQL 18のcancel warningは
+汎用SQLSTATE `01000`の場合があるため、翻訳された本文には依存せず、
+COMMIT中の汎用WARNINGを保守的にfail closedで扱います。同期待機cancelは**local commit後**に
+warningで返る場合があり、そのとき成功receiptを渡しません。
+通常のtransaction本文の失敗はrollbackします。task cancelはcancelとして伝播し、
+成功やrollback保証へ読み替えません。
+nested savepointは独立したdurability境界ではありません。guard対象connectionの並行共有や
+手動COMMITは禁止し、診断をCOMMITへ安全に対応付けられないpipeline modeは拒否します。
+
+Native APIはbuffered応答を破棄し、
+`503 {"code":"commit_outcome_unknown","request_id":"...","retryable":false}`を返します。
+SDK/MCP等のNative mutation adapterは`outcome_unknown:true`、
+`retryable:false`を返し、SQL、notice本文、接続情報はechoしません。
+管理mutation CLIはexit 1と
+`{"error":{"code":"commit_outcome_unknown","outcome_unknown":true}}`を返します。
+read-only snapshotは観測のままで、不明なmutationとしては扱いません。
+
+workerは結果不明のclaim/reservation後にproviderを呼ばず、publication後に補償的な
+job失敗を書かず、daemon retry loopも継続せず停止します。heartbeat失敗時に既に動作中の
+providerはlocal cancelしますが、外部実行や課金が止まった証拠ではありません。
+このerrorによるlease、source権限、service再開の自動承認はありません。
+照合が完了するまで、外部supervisorの自動再起動も停止してください。
+
+元のoperation identity、正確なpayload、idempotency keyを照合用に保持してください。
+明示的な復旧を判断する前に、正当なprimaryのreceipt/job/source cursorを確認します。
+local行や同key replayはlocal状態の証拠にすぎません。read-only replayはWALを生成せず、
+過去のcancel済みcommitの同期durabilityを再確立しない場合があります。
+key変更、migration/provisionのblind再実行、effect再実行、昇格安全性の推論はしません。
+複製policy、fencing、復旧先には別途証拠が必要です。本guardは本番RPO/RTOを認定せず、
+HA labの`commit_timeout_qualified:false`も変更しません。
+statement timeoutだけではPostgreSQLの同期COMMIT待機時間を確実に制限できません。
+明示cancel回帰は`SyncRep`を観測して対象backendだけをcancelしますが、
+以下の応答deadlineはserver側cancelを必要としません。既存の製品timeoutの延長/無効化はありません。
+
+### COMMIT acknowledgement deadline
+
+guard対象のouter COMMITには、PostgreSQLのstatement/lock timeoutとは別に
+固定**5秒のapplication応答待ちbudget**があります。transaction本文とwarning配信準備の後、
+COMMIT直前から計測します。request全体、transaction本文、migration、providerを
+5秒に制限するものではなく、nested savepointにも独立したdeadlineは設けません。
+COMMIT前のdeadline準備に失敗した場合はrollbackし、既存のdependency障害として返します。
+COMMIT試行済みや結果不明とは扱いません。
+
+期限超過では、cancel要求のserver到達に依存せず、対象client connectionだけを中断します。
+既存の`commit_outcome_unknown`を返し、retryableな通常dependency障害やrollback断定にはしません。
+期限後に処理された応答で成功へ戻すこともありません。libpq状態の破棄は所有thread/taskが行い、
+connection再利用前にdeadline処理を終了します。成功したCOMMITの監視処理が残り、
+後続transactionを中断することは許しません。
+
+切断はPostgreSQL backendの停止、lock解放、rollback、複製完了を証明しません。
+local変更はcommit済みの場合があるため、従来のoperator照合手順を維持し、
+workerの自動再起動も停止します。APIにcluster全体の遮断機能を追加するものではなく、
+operatorが別途admissionと正当な復旧先を制御する必要があります。
+隔離SyncRep回帰ではclient deadlineを測定した後に、名前で限定したtest backendを
+teardownして永続行を確認します。このteardownは製品の処理でも5秒の測定内処理でもありません。
+
+これはhostが応答する場合のbest-effort local待機budgetです。process停止、資源枯渇、
+OS障害中のhard real-time保証ではありません。外部task cancelはcancelとして伝播し、
+driverの別cancel channel cleanupには独自の待機があり得ます。request本文の読取り、
+接続/admission待機、transaction statement、応答配送は既存の個別制限を維持し、
+Native HTTPには以下のrequest deadlineも適用します。partition/rejoin認定は残ります。
+`synchronous_commit`の緩和、failover、effect再実行、service再開は行いません。
+
+### Native request deadline
+
+`/v1/` HTTP requestにはmiddleware入口から固定**30秒のapplication lifecycle budget**を適用します。
+**最初の29秒**に認証、本文受信、接続/principal照会、tenant admission barrier、
+handler query、guard対象COMMIT、成功応答送信を含めます。
+**最後の1秒は秘匿化したエラー応答用**で、絶対期限を延長せず、phaseごとにも再設定しません。
+既存の本文/送信10秒、DB/COMMIT 5秒は独立した短い上限として維持します。
+`/healthz`、`/readyz`、startup、管理command、workerにはこのHTTP期限を適用しません。
+capabilitiesにrequest budgetとreserveを公開します。
+
+期限超過時は所有event-loop threadで、そのrequestに登録したDB connectionだけを閉じてから
+taskをcancelします。別のPostgreSQL cancel接続を待たず、背景requestも残しません。
+接続成立直後、principal照会/admission前から登録し、終了時はtimerと接続の対応を解除します。
+終了済みrequestが後続requestを中断することはありません。COMMIT前と各送信前にも期限を確認し、
+timerがまだ実行されていなくても期限後の継続を拒否します。
+接続破棄に失敗した場合は明示的にlogへ記録し、その際のdriver cleanupの期限内完了は
+保証できません。
+
+COMMIT試行前の期限超過は`503 request_deadline_exceeded`、`retryable:true`を返せます。
+COMMIT中、または応答を試みる前のCOMMIT応答確認後は
+`503 commit_outcome_unknown`、`retryable:false`とし、local commitを再試行可能な
+COMMIT前障害に誤分類しません。Native mutation adapterは5xxで保守的に
+`outcome_unknown:true`を維持し、自動retryしません。read adapterはmutationを主張しません。
+外部task cancelはcancelとして伝播し、timeout応答を作りません。
+
+一度でも応答送信を開始した後は送信を中断し、二つ目のstatusや置換bodyを送信しません。
+通常の認証/エラー応答にも期限を適用し、reserveによる送信も絶対期限を超えて待ちません。
+通信不能や送信停滞では完全なエラーbodyを届けられない場合があります。
+logは固定code/request IDだけを使い、SQL、資格情報、memory本文を含めません。
+COMMIT timingは応答確認後だけ記録し、HTTP応答全体がcallerへ届いたかとは区別します。
+
+これはevent loopが応答する場合の協調的application上限で、
+**end-to-end network SLAやhard real-time保証ではありません**。
+reverse-proxy待ち、client側期限、同期blocking code/telemetryは保証対象外です。
+Native SDKのtransport期限が先に切れる場合もあり、mutationは不明のままです。
+切断はbackend停止、lock解放、rollback、複製完了、安全なfailoverを証明しません。
+operator照合を継続し、workerの自動再開、replica昇格、effect再実行を行わないでください。
+例えば、client期限による復帰後もadmission backendがadvisory lockを待っている場合があり、
+その後のcleanupは別の観測として扱います。
+
+M5では引き続き、本番topology/load profile、独立media、本番partition/failoverとcommit結果の扱い、
+監視/alert保持、embedding-space移行、upgrade rehearsal、backup期限の実証が必要です。
+現行v7 graph recipeはworkload/閾値を変えずschema23に合わせます。
+`examples/graph-resource-profile-m5-v6.json`にschema22、
+`examples/graph-resource-profile-m5-v5.json`にschema21開発recipe、
+`examples/graph-resource-profile-m4-v4.1.json`と
+`examples/graph-resource-profile-m4-v4.json`に公開済みM4 `v0.3.1`/`v0.3.0` recipeを保持し、
+過去測定をv7の認定へ読み替えません。
+
 ## M4 durable source-access coordinator
 
 release identityは**0.3.1 / API v1 / schema 21**、
@@ -336,8 +813,9 @@ cursor/binding/適用記録が異なる旧backupは、認可sequenceを後退さ
 汎用source authority履歴replayは別の作業です。
 
 schema21 graph資源recipeは新しいrelease identityで、過去測定の改名はしません。
-`v0.3.1`のrelease recipeは`M4-bounded-native-graph-v4.1`、
-digestは`f6385353f5364cc3db6a2d2a688f0356533e077de9e999271d364535bd86fa16`で、
+`v0.3.1`のrelease recipeは`M4-bounded-native-graph-v4.1`として
+`examples/graph-resource-profile-m4-v4.1.json`
+（digest `f6385353f5364cc3db6a2d2a688f0356533e077de9e999271d364535bd86fa16`）に保持し、
 負荷と閾値は変えていません。`v0.3.0`（`a869629`）のrecipeは
 `examples/graph-resource-profile-m4-v4.json`
 （digest `cba4b77ce48090e5e675406fd3a26d6d1f4be1a8efbaa7837f4a1cd76f0aff55`）に、
@@ -2291,6 +2769,11 @@ page間の新revisionには位置なしの再開が必要で、以前のheadの`
 元のmutationを元のidempotency key/bodyで照合し、
 expected revisionの自動更新や置換keyの生成はしないでください。
 
+現行queryは上限付きrevision pageを先にmaterializeし、relation target/evidenceをそのpageの
+ordinalに限定し、evidenceと参照episodeも集約前にmaterializeします。
+5秒のstatement timeoutを延ばさず、RLS保護された全履歴の
+繰返し走査を防ぎます。lookaheadと全page検証の意味は変えず、value/evidence quoteも取得しません。
+
 各pageで現在ACL/source/削除検査と既存tenant response-delivery/drain barrierを適用します。
 選択metadataの欠落/番号gap、または読取り可能な根拠がない場合は
 `409 assertion_invalidated`で**全page失敗**となり、
@@ -2453,6 +2936,165 @@ source purge `object_count: 3` → head `409 checkpoint_invalidated`をassertし
 [契約](../STATUS-jp.md#checkpoint-head-lookup)、
 [ADR 0018](../adr/0018-checkpoint-head-jp.md)、
 [検証済み証拠](../STATUS-jp.md#v0018--schema-10)を参照してください。
+
+## Lexical query planning
+
+`GET /v1/capabilities`の`lexical_query`はformat
+`pgag-lexical-query-v1`で**既存**の検索契約を示します。
+lexical検索とhybridのlexical側は`plainto_tsquery('simple', ...)`で生成したlexemeをAND結合します。
+`simple-v1`には英語stemmingや疑問詞の自動除去がありません。
+日本語profileはJanomeで日本語runを分割後、同じsimple辞書を使います。
+quote、`OR`、`NOT`、wildcardはoperatorを有効にしません。
+記号だけの非空queryは一致せず、空白/空queryは明示的な認可済みbrowseのままです。
+
+`lexical_query`は従来契約を維持し、`lexical_query_profiles`で選択profileごとの契約を返します。
+`en-snowball-v1`は`pgag-lexical-query-v2`で、`pg_catalog.english`のstemmingと
+stop word除去後にAND照合します。`lexical_query_contract(profile)`や
+`lexical_query_prompt(question, profile)`へprofileを渡し、英語stemmingに従来literal説明を適用しません。
+Native/OpenAPIとhookのquery説明、MCP recall toolにもprofile別の説明を含めます。
+既存string query、4,096文字上限、ranking、RLS、時間条件、削除確認、byte予算は維持します。
+server側のLLM、書換え、query拡大、retry、空query fallbackは追加しません。
+
+provider非依存のplannerをcallerから利用できます。
+
+```python
+from pg_agmemory.models import Recall
+from pg_agmemory.query_planning import (
+    lexical_query_prompt, parse_lexical_query_plan,
+)
+
+prompt = lexical_query_prompt(question, search_profile="simple-v1")
+# 明示選択した生成providerからmodel_responseを取得する。
+plan = parse_lexical_query_plan(model_response)
+request = Recall(
+    query=plan.query, scope_ids=[scope_id], purpose="agent-memory",
+    search_profile="simple-v1",
+)
+result = await client.recall(request)
+```
+
+日本語には日本語profileを明示選択します。連携開始時に実serverの宣言契約を確認し、
+改訂評価では合成fixtureの破壊操作前にも確認します。
+`LexicalQueryPlan`は各64文字以下、空白なし、重複なしのterm 1～3個を受け付けます。
+termはliteralなchunkであり、PostgreSQL lexeme一個とは限りません。
+space結合でqueryを作り、正答値の代入やmodel/provider変更は行いません。
+空・重複・不正・非有限・余分なfieldの計画は明示失敗し、全件browseへ切り替えません。
+term選択はcallerの責任であり、stemming/vector検索がない場合、
+語形や同義語の違いで必要eventを取り逃す可能性は残ります。
+
+### 上限付き追加検索と保持review
+
+`pg_agmemory.bounded_recall`は**opt-inのcaller側workflow**で、serverの新検索modeではありません。
+`SearchPlan`はliteral queryを最大2個含みます。
+既定の`planning_schedule="batched-v1"`では計画は最大2 round、
+検索4 requestと最後のrequired-reference検査1回まで、
+mergeは最大8 item・Native context 8,000 byteまでです。
+2 round目へ渡すのは、取得・採用済みの根拠と実行query履歴だけです。
+観測した参照をたどるか、別の明示queryを提案できます。
+空の追加*計画*は終了を示し、空検索queryや無制限browseを生成しません。
+
+`BoundedRecall`にはcallerが固定した`as_of`/`known_at`が必要です。
+scope/filter/profile/mode/budgetをrequest間で固定し、矛盾item、query重複、
+順序違いの応答、観測したaccess/deletion epoch変更を拒否します。
+whole-item mergeを制限し、切捨ては明示します。
+回答context公開前に、非空結果をexact required referenceで再取得します。
+`max_items`はreference数と等しく、これは追加browseではなく参照検査です。
+欠落・削除・権限喪失はcached根拠へfallbackせず失敗します。
+固定した過去時点にも現在の認可/削除規則を適用します。
+後から失効した場合、以前正当に渡した根拠を取り戻せるという意味ではありません。
+
+根拠の採用方式は明示選択です。既定の`first-admitted-v1`は、
+満杯になったcontextを置き換えない従来v3の動作を維持します。
+`evidence_selection="round-robin-v1"`は、検証済み結果を最大4 list・各8 itemまで保持します。
+追加roundのlistを先に、同じround内ではquery発行順、list内ではNativeの結果順に扱います。
+各listから未採用・非除外の次のitemを一つずつ交互に選び、
+byte予算に収まらないitemは丸ごと飛ばして切捨てを記録します。
+応答ごとに元の件数/byte上限内で再選択し、重複は余分な枠を消費しません。
+失敗・終了時には候補poolも破棄します。決定的な選択の分散であり、
+意味的なreranking、関連性の保証、model/検索呼出しの追加ではありません。
+最終的に採用する全参照に、引き続き最新のNative検査が必要です。
+
+計画の指示は独立して選びます。`search_prompt`の既定は`planner_policy="literal-v1"`で、
+従来v3/v4のpromptを維持します。opt-inの`planner_policy="discovery-v2"`は、
+topicだけが繰り返される結果と、質問が求める関係/動作/意図を区別し、
+相補的な限定queryを選ぶようmodelに指示します。
+質問や観測済みの手掛かりの限定的な語形変化を、事実の根拠ではなく検索仮説として許可します。
+名前と識別子はliteralを維持し、entity、経路名、回答値、任意の同義語の捏造はpromptで禁止します。
+取得した最初の参照をたどる際、接続先にない元のanchorを繰り返す必要はありません。
+JSON parserが検証するのは形式とliteral queryの上限であり、指示への意味的な適合ではありません。
+helper/serverはstemming、展開、関連性の正解判定、retry、追加検索を行わず、
+発見品質を保証しません。whole-itemの計画prompt 8,000-byte上限は全policyで共通です。
+
+`planning_schedule="sequential-v1"`は**最大4 round・各1 query**を強制し、
+第2 round以降の空planで終了します。次のmodel計画には最新の採用済み根拠と
+`planning_feedback`を渡します。検証済みquery、取得/除外後の件数、切捨ての有無であり、
+除外itemの本文やIDは含めません。feedbackは上限付きの防御的copyで、
+応答待ちの間は取得できず、失敗/終了時に破棄します。件数は関連性や回答の十分性を示しません。
+
+実query履歴とfeedbackを`planner_policy="sequential-v3"`へ渡します。
+空結果の後は限定語を減らし、観測した参照をたどるよう指示しますが、
+自動query変換や意味検証ではありません。Native検索4回、最終検査1回、
+候補32件、採用8件 / 8,000 byteの上限は維持します。
+計画call上限は明示的に2回から4回へ増えます。
+早期終了で実call数は減らせますが、低遅延・低費用を保証しません。
+以前のscheduleとliteral-v1/discovery-v2のprompt byte列は維持します。
+
+SDKをtransportとし、選択modelは計画だけを生成します。
+以下は逐次scheduleを明示選択する例です。
+
+```python
+from pg_agmemory.bounded_recall import (
+    BoundedRecall, parse_search_plan, search_prompt,
+)
+
+# base_requestはlexical、信頼したscope/filter、最大8 item、固定時点を指定する。
+search = BoundedRecall(
+    base_request,
+    excluded_memory_ids=review.excluded_memory_ids,
+    evidence_selection="round-robin-v1",
+    planning_schedule="sequential-v1",
+)
+for round_number in (1, 2, 3, 4):
+    prompt = search_prompt(
+        question, base_request.search_profile,
+        items=search.planning_items, previous_queries=search.queries,
+        round_number=round_number,
+        planner_policy="sequential-v3", search_feedback=search.planning_feedback,
+    )
+    raw = await selected_model(prompt)
+    plan = parse_search_plan(raw, allow_empty=round_number > 1)
+    requests = search.requests(plan)
+    if not requests:
+        break
+    for request in requests:
+        search.record(request, await client.recall(request))
+final_request = search.final_request()
+result = search.finish(await client.recall(final_request) if final_request else None)
+```
+
+`pg_agmemory.retention_review.review_retention(observed_refs, proposed_forget_ids)`は
+model提案を**review待ち**にし、`Forget` requestを作りません。
+`purge_authorized`は常にfalseです。pending IDはこのworkflowのcontextから除外でき、
+単発検索には`exclude_pending_result`も使えますが、Native rowは残り、
+権限のあるcallerからは読めます。filter後の結果はcoverageの不完全/切捨てを示し、
+server epochは変更しません。
+server全体の抑制、忘却完了、backup消去、永続review queue、新しい認可境界ではありません。
+callerがpending reviewを永続化・照合し、後の明示削除承認をmodel出力とは独立に取得して、
+既存Native認可/削除契約を使う必要があります。
+認可済みの既存`forget`は利用可能で、他clientを全体的に制限するhelperではありません。
+
+評価の`review-v1`は提案品質と物理削除を分け、Native purgeを呼びません。
+誤提案を含む保留件数をreportに残し、purgeゼロを完全な削除判断と扱いません。
+通常のoperator cleanupで破棄するのは、所有する使い捨てlabだけです。
+評価の`bounded-lexical-v4`はround-robin採用と既定の`review-v1`を選び、
+`bounded-lexical-v3`は従来の先着順採用を維持します。
+`bounded-lexical-v5`はround-robin採用とreviewを維持し、
+discovery-v2 plannerを明示選択します。v3/v4はliteral-v1のままです。
+これらは計画2 round・検索4回・最新検査1回・120 model call上限を維持します。
+`bounded-lexical-v6`はsequential-v1/sequential-v3、round-robin、reviewを使い、
+同じ20 case評価の上限は**160 model call**です。
+各caseで最大4計画＋保持/回答/control二つを数え、早期終了で実call数は変わります。
+host/guest双方で選択した上限を強制し、以前のpolicyや既定の予算は引き上げません。
 
 ## Exact structured recall filters
 
@@ -3854,7 +4496,7 @@ vendor-neutralな一回実行のharness側commandであり、MCP、model caller�
    | `PGAG_HOOK_PURPOSE` | 既定`implicit_context`。1〜256文字 |
    | `PGAG_HOOK_TOKEN_BUDGET` | 既定`2000`。整数64〜2,000 **UTF-8 byte、model tokenではない** |
    | `PGAG_HOOK_MAX_ITEMS` | 既定`20`。整数1〜20 |
-   | `PGAG_HOOK_SEARCH_PROFILE` | 既定`simple-v1`。`ja-janome-0.5.0-v1`には明示opt-in |
+   | `PGAG_HOOK_SEARCH_PROFILE` | 既定`simple-v1`。`ja-janome-0.5.0-v1`または`en-snowball-v1`には明示opt-in |
    | `PGAG_HOOK_TIMEOUT_SECONDS` | 既定`2.0`。有限の0.1〜20秒 |
 
    URL、token、scope IDは**すべて必須**です。共有`NativeSettings`は`httpx.URL`でも
@@ -4149,6 +4791,30 @@ migrationテストの合格は、本番upgradeや災害復旧の適格性を示�
 
 ## Lexical profileとreindexの運用
 
+英語の語形をまとめて検索する場合は`search_profile: "en-snowball-v1"`を明示指定します。
+保存projectionとqueryの両方でPostgreSQL `pg_catalog.english`
+（English Snowballと英語stop word）を使います。例えば`approve`は`approval`、
+`run`は`running`に一致しますが、同義語/意味検索や任意の語形の一致を保証するものではありません。
+残った全query lexemeをAND結合します。stop wordや記号だけの非空queryはlexical一致なしで、
+自動browseには変えません。明示required参照は別の契約を維持します。
+名前・識別子にもstemmingやstop word除去が適用され得るため、
+literal lexemeが重要な用途は`simple-v1`を使ってください。根拠の本文は変更しません。
+PostgreSQLの設定/辞書は配置依存であり、その定義を変える場合はprofile/version管理と
+reindexが必要です。同じprofile identityのまま黙って変更してはいけません。
+
+認可済み・時間条件内の英語projection欠落は`lexical_incomplete`で示し、
+canonical browse/required参照は日本語と同じ動作です。simple fallbackや修復workerは追加しません。
+offline修復は次の管理commandで行います。
+
+```bash
+pg-agmemory reindex-lexical --profile en-snowball-v1
+```
+
+管理DSNが必要で、全tenantの選択profileだけを再構築し、日本語行は維持します。
+引数なしのreindexは引き続き日本語だけを再構築します。
+writer停止/drainなど後述の保守手順に従ってください。
+scope、現在ACL/source lease、履歴、purge、byte上限、最終required参照検査は両profileで維持します。
+
 recallの既定は`search_profile: "simple-v1"`です。
 日本語scriptのsurface/wakati分割は`"ja-janome-0.5.0-v1"`を明示指定し、
 応答は選択profileを返します。Janome 0.5.0はJanome追加語付きの同梱
@@ -4170,7 +4836,7 @@ Janomeは日本語script連続部分がある場合だけlazy importし、英語
 migration/rebuild、resource sizingの適格性は未確認です。
 限定的な診断観測値は[ADR 0007](../adr/0007-japanese-fts-jp.md#runtime初期化の境界)を参照してください。
 
-日本語profileでは、現在認可済み・要求scope内・時間条件内のprojectionが欠けると、
+どちらの投影profileでも、現在認可済み・要求scope内・時間条件内のprojectionが欠けると、
 query関連性やjob状態とは無関係に`coverage.lexical_incomplete: true`と
 `coverage.retrieval_complete: false`を返します。利用可能な一致結果は返せ、
 lexical modeの空queryはflagがあってもcanonical itemをbrowseします。
