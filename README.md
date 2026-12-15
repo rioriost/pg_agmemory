@@ -1536,12 +1536,12 @@ Optional HTTP, MCP, LangGraph, and development-evaluation environments require
 roots while keeping unaffected `emSign Root CA - G1`),
 `opentelemetry-api>=1.45.2,<2` (`uv.lock` pins 1.46.1, bounding W3C
 `traceparent`/`tracestate` propagation parsing), `[langgraph]`
-`langgraph-sdk>=0.4.6,<0.5` with `langsmith>=0.16.12,<1` (`uv.lock` pins 0.4.17
-and 0.16.12 on `meteorjson`, removing `orjson`), and `[development-eval]`
-`litellm>=1.102.2`, `aiohttp>=3.14.4,<4`, and `filelock>=4.3.0,<5` (`uv.lock`
-pins 1.113.5, 3.14.5, and 4.6.1). Rebuild application images and adapter
-environments from the updated lock to apply these fixes; existing images and
-deployments are not updated automatically.
+`langgraph>=1.2.14,<2`, `langgraph-sdk>=0.4.6,<0.5`, and `langsmith>=0.16.12,<1`
+(`uv.lock` pins 1.3.3, 0.4.17, and 0.16.12 on `meteorjson`, removing `orjson`),
+and `[development-eval]` `litellm>=1.102.2`, `aiohttp>=3.14.4,<4`, and
+`filelock>=4.3.0,<5` (`uv.lock` pins 1.113.5, 3.14.5, and 4.6.1). Rebuild
+application images and adapter environments from the updated lock to apply these
+fixes; existing images and deployments are not updated automatically.
 
 **v0.0.26 requires schema 11 and migration `011_capture_policy.sql`.** Existing schema-10 databases
 use the [schema-11 maintenance upgrade](docs/operations/README.md#schema-11-scope-capture-policy-upgrade).

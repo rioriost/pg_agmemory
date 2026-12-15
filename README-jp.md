@@ -1410,10 +1410,11 @@ RS256のみの署名検証、信頼する固定鍵、issuer・audienceの検査�
 任意のHTTP、MCP、LangGraph、development-eval環境には`certifi>=2026.10.19`（`uv.lock`では侵害された
 `emSign` rootを除去し影響のない`emSign Root CA - G1`を維持する2026.11.20に固定）、
 `opentelemetry-api>=1.45.2,<2`（`uv.lock`ではW3C `traceparent`/`tracestate`伝播解析の
-入力長を制限する1.46.1に固定）、`[langgraph]`向けに`langgraph-sdk>=0.4.6,<0.5`と
-`langsmith>=0.16.12,<1`（`uv.lock`では`orjson`を除去し`meteorjson`へ移行した0.4.17と
-0.16.12に固定）、および`[development-eval]`向けに`litellm>=1.102.2`、`aiohttp>=3.14.4,<4`、
-`filelock>=4.3.0,<5`（`uv.lock`では1.113.5、3.14.5、4.6.1に固定）を必須としています。
+入力長を制限する1.46.1に固定）、`[langgraph]`向けに`langgraph>=1.2.14,<2`、
+`langgraph-sdk>=0.4.6,<0.5`、`langsmith>=0.16.12,<1`（`uv.lock`では`orjson`を除去し
+`meteorjson`へ移行した1.3.3、0.4.17、0.16.12に固定）、および`[development-eval]`向けに
+`litellm>=1.102.2`、`aiohttp>=3.14.4,<4`、`filelock>=4.3.0,<5`（`uv.lock`では
+1.113.5、3.14.5、4.6.1に固定）を必須としています。
 更新を適用するには、新しいlockからアプリケーションimageとadapter環境を再構築してください。
 既存のimageや稼働中の配置は自動では変わりません。
 

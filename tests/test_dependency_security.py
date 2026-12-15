@@ -123,7 +123,9 @@ def test_mcp_server_handles_hostile_trace_metadata_without_crashing():
 
 
 def test_langgraph_extra_uses_patched_sdk_without_orjson():
+    pytest.importorskip("langgraph")
     pytest.importorskip("langgraph_sdk")
+    assert _version_tuple(importlib.metadata.version("langgraph")) >= (1, 2, 14)
     assert _version_tuple(importlib.metadata.version("langgraph-sdk")) >= (0, 4, 6)
     assert _version_tuple(importlib.metadata.version("langsmith")) >= (0, 16, 12)
     assert importlib.util.find_spec("orjson") is None

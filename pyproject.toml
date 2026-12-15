@@ -38,7 +38,7 @@ sdk = ["httpx==0.28.1", "certifi>=2026.10.19"]
 langgraph = [
   "httpx==0.28.1",
   "certifi>=2026.10.19",
-  "langgraph==1.2.11",
+  "langgraph>=1.2.14,<2",
   "langgraph-sdk>=0.4.6,<0.5",
   "langsmith>=0.16.12,<1",
 ]
@@ -56,6 +56,7 @@ development-eval = [
 constraint-dependencies = [
   "certifi>=2026.10.19",
   "opentelemetry-api>=1.45.2,<2",
+  "langgraph>=1.2.14,<2",
   "langgraph-sdk>=0.4.6,<0.5",
   "langsmith>=0.16.12,<1",
   "litellm>=1.102.2",
