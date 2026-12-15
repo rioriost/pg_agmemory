@@ -1133,6 +1133,14 @@ required. Do not enable HMAC or token-selected JWKS URLs as a workaround.
 The uv configuration selects official PyPI for PyJWT because the existing
 package mirror does not yet provide 2.15.1. Other dependencies keep that mirror.
 
+Optional HTTP and MCP profiles also enforce `certifi>=2026.10.19` (`uv.lock`
+pins 2026.11.20) to remove compromised eMudhra/emSign roots while preserving
+unaffected `emSign Root CA - G1`, and `opentelemetry-api>=1.45.2,<2` (`uv.lock`
+pins 1.46.1) to bound W3C `traceparent` and `tracestate` parsing on untrusted
+carriers including MCP `_meta`. Container images set `SSL_CERT_FILE` to the OS
+trust bundle; host virtualenvs without `SSL_CERT_FILE` use `certifi`. Rebuild
+images and resync environments from the updated lock to apply these fixes.
+
 **v0.0.25 retains schema 10 and adds no migration.** Existing schema-10 databases
 use the [application-only upgrade](docs/operations/README.md#schema-10-application-only-upgrade).
 Older schemas still require `010_job_cancellation.sql`, introduced in v0.0.15;

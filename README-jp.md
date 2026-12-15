@@ -1072,6 +1072,13 @@ RS256のみの署名検証、信頼する固定鍵、issuer・audienceの検査�
 既存のパッケージミラーにはまだ2.15.1がないため、uvの設定でPyJWTだけを公式PyPIから取得します。
 ほかの依存パッケージは引き続き既存のミラーを使います。
 
+任意のHTTP・MCP profileでは、`certifi>=2026.10.19`（`uv.lock`では2026.11.20に固定）により
+侵害されたeMudhra/emSign root証明書を除外しつつ影響のない`emSign Root CA - G1`を維持し、
+`opentelemetry-api>=1.45.2,<2`（`uv.lock`では1.46.1に固定）によりMCPの`_meta`を含む
+信頼できない入力上のW3C `traceparent`・`tracestate`解析を上限付きにします。
+container imageは`SSL_CERT_FILE`でOSのCA証明書束を参照しますが、`SSL_CERT_FILE`未設定の
+host仮想環境では`certifi`が使われます。修正を適用するには更新後のlockからimage再構築と環境再同期を行ってください。
+
 **v0.0.25はschema 10を維持し、migrationを追加しません。** 既存schema 10 DBには
 [application-only更新](docs/operations/README-jp.md#schema-10-application-only-upgrade)を使います。
 古いschemaにはv0.0.15で導入した`010_job_cancellation.sql`が引き続き必要です。
