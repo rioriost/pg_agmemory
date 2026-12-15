@@ -373,8 +373,8 @@ The Docker base now selects the OS CA bundle through
 checks that setting and a populated root-CA store. Targeted local real-libpq TLS
 and runtime CA checks passed, as did the full local suite; native CI passed. The successful
 v24 Azure run used an explicit DSN CA file, not this image default.
-Optional `pg-agmemory[providers]` adds **httpx==0.28.1**, with no new dependency
-versions or provider-specific migration. Schema 11's migration is for capture policy.
+Optional `pg-agmemory[providers]` adds **httpx==0.28.1** with
+`certifi>=2026.10.19` and no provider-specific migration. Schema 11's migration is for capture policy.
 It remains the same core distribution, not a
 separate SDK or a PyPI publication claim.
 Use the typed `pg_agmemory.providers` library or operator commands
@@ -949,7 +949,8 @@ and [ADR 0013](docs/adr/0013-scope-access.md).
 python -m pip install '.[sdk]'
 ```
 
-The optional `pg-agmemory[sdk]` extra adds only **httpx==0.28.1**.
+The optional `pg-agmemory[sdk]` extra adds **httpx==0.28.1** with
+`certifi>=2026.10.19` (`uv.lock` pins patched `certifi 2026.11.20`).
 This is the existing core distribution, still including FastAPI, psycopg, and
 Janome—not a standalone lightweight SDK package or a claim of PyPI publication.
 It adds a PEP 561 `py.typed` marker. HTTPX supplied by `mcp`/`hook` also satisfies
@@ -1712,7 +1713,10 @@ that is **not** the base-package default.
 Install the optional `pg-agmemory[mcp]` package extra, or use the repository image,
 whose v0.0.26 test and runtime stages retain `mcp`, `hook`, and `sdk` extras.
 The MCP extra pins the official **mcp 2.2.0** SDK
-and **httpx 0.28.1**. From this checkout, `uv sync --frozen --extra mcp` prepares
+and **httpx 0.28.1**, and requires `certifi>=2026.10.19` and
+`opentelemetry-api>=1.45.2,<2` (`uv.lock` pins `certifi 2026.11.20` and
+`opentelemetry-api 1.46.1` to include the upstream root-CA and W3C trace
+propagation fixes). From this checkout, `uv sync --frozen --extra mcp` prepares
 the locked environment. A trusted local MCP host launches:
 
 ```bash

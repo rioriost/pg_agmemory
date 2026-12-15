@@ -338,7 +338,7 @@ Docker baseは`SSL_CERT_FILE=/etc/ssl/certs/ca-certificates.crt`でOS CA bundle�
 non-root production smokeはこの設定とroot CA storeにCAがあることを検査します。
 対象のlocal実libpq TLS、runtime CA検査、local full suiteは合格し、native CIは合格しました。
 成功したv24 Azure実行は明示DSN CA fileを使い、このimage既定値の検証ではありません。
-任意の`pg-agmemory[providers]`は**httpx==0.28.1**を追加し、新しい依存versionや
+任意の`pg-agmemory[providers]`は**httpx==0.28.1**と`certifi>=2026.10.19`を追加し、
 provider専用schema migrationはありません。schema 11のmigrationはcapture policy用です。
 同じcore distributionであり、独立SDKやPyPI公開の主張ではありません。
 typedな`pg_agmemory.providers` library、またはoperator command
@@ -866,7 +866,8 @@ PostgreSQL 18.6/pgvector 0.8.6固定imageと依存版は維持します。
 python -m pip install '.[sdk]'
 ```
 
-任意の`pg-agmemory[sdk]` extraが追加するのは**httpx==0.28.1だけ**です。
+任意の`pg-agmemory[sdk]` extraは**httpx==0.28.1**と`certifi>=2026.10.19`を追加します
+（`uv.lock`では修正済み`certifi 2026.11.20`に固定）。
 FastAPI、psycopg、Janomeを含む既存core distributionのままであり、
 独立した軽量SDK packageでも、PyPI公開済みという主張でもありません。
 PEP 561の`py.typed` markerを追加します。`mcp`/`hook`が提供するHTTPXでも
@@ -1577,7 +1578,10 @@ repositoryのDocker test/runtime imageは意図的に3 extraすべてを含み�
 
 任意の`pg-agmemory[mcp]` package extraを導入するか、v0.0.26のtest/runtime両stageに
 `mcp`・`hook`・`sdk`を含むrepository imageを使用します。
-MCP extraは公式**mcp 2.2.0** SDKと**httpx 0.28.1**を固定しています。
+MCP extraは公式**mcp 2.2.0** SDKと**httpx 0.28.1**を固定し、
+`certifi>=2026.10.19`および`opentelemetry-api>=1.45.2,<2`を必須としています
+（`uv.lock`では上流のroot CA更新およびW3C trace伝搬修正を含む`certifi 2026.11.20`と
+`opentelemetry-api 1.46.1`に固定）。
 checkoutでは`uv sync --frozen --extra mcp`でlock済み環境を準備できます。
 信頼するlocal MCP hostから次を起動します。
 

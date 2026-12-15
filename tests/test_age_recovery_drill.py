@@ -18,7 +18,7 @@ drill = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(drill)
 
 
-@pytest.mark.parametrize("version", ["0.1.3", "0.2.0", "0.3.0", "0.3.0.dev1"])
+@pytest.mark.parametrize("version", ["0.1.3", "0.2.0", "0.3.0", "0.3.0.dev1", "0.3.1"])
 def test_main_rejects_nonrelease_service_versions_before_reading_private_state(
     monkeypatch, capsys, version,
 ):
