@@ -4,7 +4,7 @@ English | [日本語](PG_AGMEMORY_IMPLEMENTATION_PLAN-jp.md)
 
 - Document version: 1.6.1 / M4 v0.3.1 security maintenance handoff, 2026-12-15
 - Creation date and external-specification review date recorded in the original draft: 2026-09-16. External specifications and versions have not been reverified for this revision or translation.
-- Status: M4 v0.3.1/APIv1/schema21 ships dependency-security updates (`PyJWT` 2.15.1, `certifi` 2026.11.20, `opentelemetry-api` 1.46.1, and `[langgraph]` `langgraph-sdk` 0.4.17 / `langsmith` 0.16.12 on `meteorjson`) over the explicit-retention integration-pilot contract completed in v0.3.0 (`a869629`, which passed both native architectures, ordinary/AGE recovery and fresh graph-resource v4). SQL remains default, patched AGE72707aa opt-in, and recovery requires explicit revalidation/restart. M5 production-candidate work follows. Published M2/M3/v0.3.0 and historical evidence remain unchanged. See [STATUS](STATUS.md) and [EVALUATION](EVALUATION.md).
+- Status: M4 v0.3.1/APIv1/schema21 ships dependency-security updates (`PyJWT` 2.15.1, `certifi` 2026.11.20, `opentelemetry-api` 1.46.1, and `[langgraph]` `langgraph-sdk` 0.4.17 / `langsmith` 0.16.12 on `meteorjson`), qualified at frozen `b2fa023` across both native architectures and ordinary/AGE recovery over the explicit-retention integration-pilot contract completed in v0.3.0 (`a869629`, which also passed fresh graph-resource v4). SQL remains default, patched AGE72707aa opt-in, and recovery requires explicit revalidation/restart. M5 production-candidate work follows. Published M2/M3/v0.3.0 and historical evidence remain unchanged. See [STATUS](STATUS.md) and [EVALUATION](EVALUATION.md).
 - Scope: An independent OSS Agent Memory Service with PostgreSQL as its sole application persistence platform
 - Starting point: The conversation titled “LLM Agent Memory Implementation Explanation.” This is not a reproduction of any existing product's internal implementation.
 
@@ -891,9 +891,11 @@ the original roadmap and are not claimed as implemented.
 rather than treating independent unit tests as a connected deployment.
 `tests/test_source_purge.py` covers deletion bounds and failure isolation.
 Frozen `a869629` passes all four native core/AGE jobs, actual isolated recovery
-and its new v4 graph-resource run. [STATUS](STATUS.md#m4-integration-pilot-v030)
-records exact counts, source bindings and retained failures; this inventory
-does not substitute for those executable results.
+and its new v4 graph-resource run, and frozen `b2fa023` passes all four native
+core/AGE jobs and actual isolated recovery for the `v0.3.1` dependency-security
+patch. [STATUS](STATUS.md#m4-integration-pilot-v031) records exact counts,
+source bindings and retained failures; this inventory does not substitute for
+those executable results.
 M5 retains HA/PITR/RPO/RTO, production transport/outbox operations, backup
 retention enforcement and broader capacities. Arbitrary scheduler persistence,
 automatic tool replay, full AGE catalog restore and unbounded dataset purge

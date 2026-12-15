@@ -11,7 +11,7 @@ purge訓練、schema reset、restore実験を含む破壊的操作は、
 
 release identityは**0.3.1 / API v1 / schema 21**、
 stageは`m4-integration-pilot`です（`v0.3.1`は`a869629`で認定済みの明示保持pilotに対する
-schema維持の依存package security保守更新です。
+schema維持の依存package security保守更新として`b2fa023`で認定済みです。
 [release証跡](../STATUS-jp.md#m4-integration-pilot-v031)を参照してください）。
 `pg-agmemory source-access`は、**信頼する上流coordinator**用の管理者専用local commandです。
 認証済みのsource判断を受け取り、公開webhook、署名検証器、source照会client、
@@ -336,14 +336,17 @@ cursor/binding/適用記録が異なる旧backupは、認可sequenceを後退さ
 汎用source authority履歴replayは別の作業です。
 
 schema21 graph資源recipeは新しいrelease identityで、過去測定の改名はしません。
-release recipeは`M4-bounded-native-graph-v4`、
-digestは`cba4b77ce48090e5e675406fd3a26d6d1f4be1a8efbaa7837f4a1cd76f0aff55`です。
-負荷と閾値は変えず、この固定commit自身のrunで認定します。
+`v0.3.1`のrelease recipeは`M4-bounded-native-graph-v4.1`、
+digestは`f6385353f5364cc3db6a2d2a688f0356533e077de9e999271d364535bd86fa16`で、
+負荷と閾値は変えていません。`v0.3.0`（`a869629`）のrecipeは
+`examples/graph-resource-profile-m4-v4.json`
+（digest `cba4b77ce48090e5e675406fd3a26d6d1f4be1a8efbaa7837f4a1cd76f0aff55`）に、
 固定M3 v2 recipeは`examples/graph-resource-profile-m3-v2.json`に別保存し、
 旧計測は旧commit/schema/profileに属したままで、新buildへ読み替えません。
 
 rollback用のfeature checkpointは`2ef4539`、version付きcandidateは`dfe5d47`、
-認定済み実装は`a869629`です。保護したupgrade前backupと対応componentを保持しますが、
+`v0.3.0`の認定済み実装は`a869629`（tag `v0.3.0`）、`v0.3.1`の認定済み実装は`b2fa023`です。
+保護したupgrade前backupと対応componentを保持しますが、
 現行の削除/source義務を照合するまで旧backupを公開しないでください。
 schema20 componentをschema21へ接続してはいけません。
 schema upgrade後は対応componentでroll forwardし、source checkoutだけを

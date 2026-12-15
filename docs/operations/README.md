@@ -11,8 +11,9 @@ databases or real user histories.
 ## M4 durable source-access coordinator
 
 The release identity is **0.3.1 / API v1 / schema 21**, stage
-`m4-integration-pilot` (`v0.3.1` is a schema-preserving dependency-security
-patch over the explicit-retention pilot qualified at `a869629`; see
+`m4-integration-pilot` (`v0.3.1` is qualified at `b2fa023` as a
+schema-preserving dependency-security patch over the explicit-retention pilot
+qualified at `a869629`; see
 [release evidence](../STATUS.md#m4-integration-pilot-v031)).
 `pg-agmemory source-access` is an administrator-only, local command for a
 **trusted upstream coordinator**. It accepts already-authenticated source
@@ -371,16 +372,19 @@ source authorization and deletion obligations have been independently
 reconciled. General source-authority history replay remains separate work.
 
 The schema-21 graph resource recipe has a new release identity and no
-historical measurements are relabeled. The release recipe is
-`M4-bounded-native-graph-v4`, digest
-`cba4b77ce48090e5e675406fd3a26d6d1f4be1a8efbaa7837f4a1cd76f0aff55`;
-its workloads and thresholds are unchanged. Qualification requires its own
-exact-commit run. The frozen M3 v2 recipe is retained separately as
-`examples/graph-resource-profile-m3-v2.json`; old measurements still belong to
-their old commit/schema/profile, not the new release build.
+historical measurements are relabeled. The `v0.3.1` release recipe is
+`M4-bounded-native-graph-v4.1`, digest
+`f6385353f5364cc3db6a2d2a688f0356533e077de9e999271d364535bd86fa16`;
+its workloads and thresholds are unchanged. The `v0.3.0` (`a869629`) recipe is
+retained separately as `examples/graph-resource-profile-m4-v4.json` (digest
+`cba4b77ce48090e5e675406fd3a26d6d1f4be1a8efbaa7837f4a1cd76f0aff55`), and the
+frozen M3 v2 recipe as `examples/graph-resource-profile-m3-v2.json`; old
+measurements still belong to their old commit/schema/profile, not the new
+release build.
 
 For rollback, the feature checkpoint is `2ef4539`, the versioned candidate
-`dfe5d47`, and the qualified implementation `a869629`. Keep protected pre-upgrade
+`dfe5d47`, the `v0.3.0` qualified implementation `a869629` (tag `v0.3.0`), and
+the `v0.3.1` qualified implementation `b2fa023`. Keep protected pre-upgrade
 backups and their matching components, but never serve an old backup until
 current deletion/source obligations are reconciled. Schema-20 components must
 not be pointed at schema 21. Roll forward with matching components after a

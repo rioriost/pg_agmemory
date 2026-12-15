@@ -19,6 +19,15 @@ serviceは**0.3.1 / API v1 / schema 21**、stageは`m4-integration-pilot`です�
   `langsmith>=0.16.12,<1`（`uv.lock`は`0.16.12`）へ更新し、JSON直列化を`meteorjson`
   （`3.13.0`）へ移行して`orjson`を除去しました。
 
+固定**`b2fa023f60ae25c5ee0986c2ccf1805c9e79897a`**の
+[run49492460727](https://github.com/rioriost/pg_agmemory/actions/runs/49492460727)が
+全4 native jobで成功しました。core amd64/arm64は各**3,178件/optional 116 skips**、
+製品統合smoke、実隔離復元、profile84件が成功し、修正AGE amd64/arm64は各**profile84件とenabled214件**、
+元の探索確認、実HTTP、canonical-only復元/再構築が成功しました。
+固定74 packageすべてでPyPI security勧告は0件です。
+公開引き継ぎは文書だけの変更で、runtime source、依存lock、build script、
+tests、examples、workflowはこの認定済みcheckpointと同一です。
+
 `examples/graph-resource-profile.json`はversion付きprofile識別子を
 `M4-bounded-native-graph-v4.1`（`service_version` `0.3.1`、digest
 `f6385353f5364cc3db6a2d2a688f0356533e077de9e999271d364535bd86fa16`）へ進め、

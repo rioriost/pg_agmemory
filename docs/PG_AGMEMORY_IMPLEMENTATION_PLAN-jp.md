@@ -4,7 +4,7 @@
 
 - 文書版: 1.6.1 / M4 v0.3.1 security保守引き継ぎ、2026-12-15
 - 作成日・原案に記載された外部仕様の確認日: 2026-09-16。本改訂・翻訳で外部仕様やversionの再確認は行っていない。
-- 状態: M4 v0.3.1/APIv1/schema21は、v0.3.0（固定a869629が両native architecture、通常/AGE復元、新graph資源v4を通過）で完了した明示保持integration pilot契約に対し、依存packageのsecurity更新（`PyJWT` 2.15.1、`certifi` 2026.11.20、`opentelemetry-api` 1.46.1、および`[langgraph]`の`langgraph-sdk` 0.4.17 / `langsmith` 0.16.12と`meteorjson`移行）を提供する。SQLは既定、修正AGE72707aaはopt-in、復元は明示的な再照合/再開を要求する。次はM5 production candidate。公開済みM2/M3/v0.3.0と過去証跡は変更しない。[STATUS](STATUS-jp.md)と[EVALUATION](EVALUATION-jp.md)を参照。
+- 状態: M4 v0.3.1/APIv1/schema21は、v0.3.0（固定a869629が両native architecture、通常/AGE復元、新graph資源v4を通過）で完了した明示保持integration pilot契約に対し、固定b2fa023で両native architectureと通常/AGE復元を通過した依存packageのsecurity更新（`PyJWT` 2.15.1、`certifi` 2026.11.20、`opentelemetry-api` 1.46.1、および`[langgraph]`の`langgraph-sdk` 0.4.17 / `langsmith` 0.16.12と`meteorjson`移行）を提供する。SQLは既定、修正AGE72707aaはopt-in、復元は明示的な再照合/再開を要求する。次はM5 production candidate。公開済みM2/M3/v0.3.0と過去証跡は変更しない。[STATUS](STATUS-jp.md)と[EVALUATION](EVALUATION-jp.md)を参照。
 - 対象: PostgreSQLを唯一のアプリケーション永続基盤とする、独立したOSS Agent Memory Service
 - 起点: 「LLMエージェント記憶実装説明」の会話。既存製品の内部実装を再現するものではない。
 
@@ -864,8 +864,9 @@ pg_agmemoryはそれらの判断を捏造しません。postgresem専用adapter�
 `tests/test_m4_integration.py`は実Native HTTPでlifecycleを接続し、
 独立unit testの集合を統合済み配置の代用にしません。
 `tests/test_source_purge.py`は削除上限と障害分離を扱います。
-固定`a869629`が全4 native core/AGE job、実隔離復元、新v4 graph資源runを通過しました。
-[STATUS](STATUS-jp.md#m4-integration-pilot-v030)に正確な件数、source対応、保持した失敗を記録し、
+固定`a869629`が全4 native core/AGE job、実隔離復元、新v4 graph資源runを通過し、
+`v0.3.1`の依存package security更新は固定`b2fa023`で全4 native core/AGE jobと実隔離復元を通過しました。
+[STATUS](STATUS-jp.md#m4-integration-pilot-v031)に正確な件数、source対応、保持した失敗を記録し、
 このinventoryで実行証跡を代用しません。
 HA/PITR/RPO/RTO、本番transport/outbox運用、backup保持期限の強制、広いcapacityはM5です。
 任意scheduler永続化、tool自動replay、全AGE catalog復元、無制限dataset purgeは

@@ -20,6 +20,17 @@ or runtime business logic:
   and `langsmith>=0.16.12,<1` (`uv.lock` `0.16.12`), migrating JSON
   serialization to `meteorjson` (`3.13.0`) and removing `orjson`.
 
+Frozen **`b2fa023f60ae25c5ee0986c2ccf1805c9e79897a`**
+[run49492460727](https://github.com/rioriost/pg_agmemory/actions/runs/49492460727)
+passed all four native jobs. Core amd64/arm64 each passed **3,178 cases /
+116 optional skips**, packaged integration smokes, actual isolated recovery and
+84 profile checks; patched AGE amd64/arm64 each passed **84 profile cases and
+214 enabled cases**, original traversal checks, real HTTP and canonical-only
+restore/rebuild. Zero PyPI security advisories remain across all 74 locked
+packages. The publication handoff changes documentation only; runtime source,
+dependency lock, build scripts, tests, examples and workflows match that
+qualified checkpoint.
+
 `examples/graph-resource-profile.json` advances its versioned profile identity
 to `M4-bounded-native-graph-v4.1` (`service_version` `0.3.1`, digest
 `f6385353f5364cc3db6a2d2a688f0356533e077de9e999271d364535bd86fa16`), while
