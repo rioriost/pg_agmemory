@@ -7,13 +7,14 @@
 ローカルcheckoutディレクトリ・Pythonパッケージ・サービス名は`pg_agmemory`です。
 以下のコマンドはこのローカルcheckoutから実行してください。
 
-**M4 integration pilot: v0.3.0 / API v1 / schema 21。**
+**M4 integration pilot: v0.3.1 / API v1 / schema 21。**
 管理者専用[source-access coordinator](docs/operations/README-jp.md#m4-durable-source-access-coordinator)で、
 通知順序を永続管理し、read leaseを原子的に更新します。
 再送で権限を更新せず、通知欠落時はfail closedにします。
 migration021と同一versionのcomponentが必要で、AGE再開前にgraph artifactを再構築します。
-宣言した明示保持pilotの範囲でM4を完了しました。
-[release証跡と制限](docs/STATUS-jp.md#m4-integration-pilot-v030)を参照してください。
+宣言した明示保持pilotの範囲でM4を完了し、`v0.3.1`ではschemaやruntime契約を変えずに
+依存packageのsecurity更新を提供します。
+[release証跡と制限](docs/STATUS-jp.md#m4-integration-pilot-v031)を参照してください。
 
 [署名付き通知receiver](docs/operations/README-jp.md#signed-source-notice-receiver)は、
 管理者が固定した公開鍵とsource/reader対応でRS256通知を検証してからcoordinatorへ渡します。
@@ -1334,6 +1335,19 @@ runtime環境にadmin URLや署名用秘密鍵を渡さないでください。
 組込みcredential、既定token、認証回避設定はありません。
 migration/provision/rebuildは管理操作であり、public endpointとして公開してはいけません。
 起動時にsuperuser、RLS bypass、table ownerのruntime接続を拒否します。
+
+JWT検証には`PyJWT[crypto]>=2.15.1,<3`を必須とし、`uv.lock`では2.15.1に固定しています。
+アルゴリズムの混同、不正なtoken、JWKS、検証設定の再利用に関する上流の修正を含みます。
+RS256のみの署名検証、信頼する固定鍵、issuer・audienceの検査は引き続き必須です。
+回避策としてHMACやtokenが指定するJWKS URLを許可しないでください。
+
+任意のHTTP、MCP、LangGraph adapterには`certifi>=2026.10.19`（`uv.lock`では侵害された
+`emSign` rootを除去し影響のない`emSign Root CA - G1`を維持する2026.11.20に固定）、
+`opentelemetry-api>=1.45.2,<2`（`uv.lock`ではW3C `traceparent`/`tracestate`伝播解析の
+入力長を制限する1.46.1に固定）、および`[langgraph]`向けに`langgraph-sdk>=0.4.6,<0.5`と
+`langsmith>=0.16.12,<1`（`uv.lock`では`orjson`を除去し`meteorjson`へ移行した0.4.17と
+0.16.12に固定）を必須としています。更新を適用するには、新しいlockからアプリケーション
+imageとadapter環境を再構築してください。既存のimageや稼働中の配置は自動では変わりません。
 
 **v0.0.26はschema 11とmigration `011_capture_policy.sql`を要求します。** 既存schema 10 DBには
 [schema 11保守更新](docs/operations/README-jp.md#schema-11-scope-capture-policy-upgrade)を使います。

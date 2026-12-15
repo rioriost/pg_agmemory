@@ -9,9 +9,10 @@ purge訓練、schema reset、restore実験を含む破壊的操作は、
 
 ## M4 durable source-access coordinator
 
-release identityは**0.3.0 / API v1 / schema 21**、
-stageは`m4-integration-pilot`です。明示保持pilotは`a869629`で認定済みです。
-[release証跡](../STATUS-jp.md#m4-integration-pilot-v030)を参照してください。
+release identityは**0.3.1 / API v1 / schema 21**、
+stageは`m4-integration-pilot`です（`v0.3.1`は`a869629`で認定済みの明示保持pilotに対する
+schema維持の依存package security保守更新です。
+[release証跡](../STATUS-jp.md#m4-integration-pilot-v031)を参照してください）。
 `pg-agmemory source-access`は、**信頼する上流coordinator**用の管理者専用local commandです。
 認証済みのsource判断を受け取り、公開webhook、署名検証器、source照会client、
 snapshot metadataからの権限推測は提供しません。
@@ -312,7 +313,7 @@ task scopeを使います。Native checkpoint参照とLangGraph bridgeはsingle-
 
 ### Schema 21 upgradeと復元境界
 
-tag `v0.3.0`からbuildし、service/SDK/CLI/MCP/hook/workerを同一versionに揃えます。
+tag `v0.3.1`からbuildし、service/SDK/CLI/MCP/hook/workerを同一versionに揃えます。
 既定runtimeはframework非依存のまま、`[langgraph]`は信頼するharness側だけに導入します。
 対応pinはPython 3.12.14、PostgreSQL 18.6、pgvector 0.8.6、
 任意の修正AGE `72707aa`です。source releaseであり、

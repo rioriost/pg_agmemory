@@ -6,13 +6,14 @@
 is [`rioriost/pg_agmemory`](https://github.com/rioriost/pg_agmemory); the local checkout directory, Python package,
 and service are `pg_agmemory`. Run the commands below from that local checkout.
 
-**M4 integration pilot: v0.3.0 / API v1 / schema 21.** An administrator-only
+**M4 integration pilot: v0.3.1 / API v1 / schema 21.** An administrator-only
 [source-access coordinator](docs/operations/README.md#m4-durable-source-access-coordinator)
 adds durable notification ordering and atomic read-lease updates. Duplicate
 notices cannot renew access; gaps fail closed. This requires migration 021 and
 matching components, including rebuilt graph artifacts before AGE reactivation.
-M4 is complete within its declared explicit-retention pilot.
-See the [release evidence and limits](docs/STATUS.md#m4-integration-pilot-v030).
+M4 is complete within its declared explicit-retention pilot; `v0.3.1` ships
+dependency-security updates without schema or runtime-contract changes.
+See the [release evidence and limits](docs/STATUS.md#m4-integration-pilot-v031).
 
 The [signed-notice receiver](docs/operations/README.md#signed-source-notice-receiver)
 verifies bounded RS256 deliveries against one operator-configured public key
@@ -1421,6 +1422,22 @@ There are no built-in credentials, default tokens, or authentication bypasses.
 Migration/provisioning/rebuild access is administrative and must never be exposed as a
 public endpoint. The runtime process refuses superuser, RLS-bypass, and
 table-owner roles at startup.
+
+JWT verification requires `PyJWT[crypto]>=2.15.1,<3`; `uv.lock` pins 2.15.1
+to include the upstream algorithm-confusion, malformed-token, JWKS and
+options-reuse fixes. RS256-only verification, fixed trusted keys and
+issuer/audience checks remain required. Do not enable HMAC or token-selected
+JWKS URLs as a workaround.
+
+Optional HTTP, MCP, and LangGraph adapters require `certifi>=2026.10.19`
+(`uv.lock` pins 2026.11.20, removing compromised `emSign` roots while keeping
+unaffected `emSign Root CA - G1`), `opentelemetry-api>=1.45.2,<2` (`uv.lock`
+pins 1.46.1, bounding W3C `traceparent`/`tracestate` propagation parsing), and
+for `[langgraph]` `langgraph-sdk>=0.4.6,<0.5` with `langsmith>=0.16.12,<1`
+(`uv.lock` pins 0.4.17 and 0.16.12 on `meteorjson`, removing `orjson`).
+Rebuild application images and adapter environments from the updated lock to
+apply these fixes; existing images and deployments are not updated
+automatically.
 
 **v0.0.26 requires schema 11 and migration `011_capture_policy.sql`.** Existing schema-10 databases
 use the [schema-11 maintenance upgrade](docs/operations/README.md#schema-11-scope-capture-policy-upgrade).

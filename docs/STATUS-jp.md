@@ -2,6 +2,32 @@
 
 [English](STATUS.md) | [プロジェクトREADME](../README-jp.md) | [実装プラン](PG_AGMEMORY_IMPLEMENTATION_PLAN-jp.md)
 
+## M4 integration pilot: v0.3.1
+
+**schema維持の依存package security保守releaseです。**
+serviceは**0.3.1 / API v1 / schema 21**、stageは`m4-integration-pilot`です。
+`v0.3.1`はDB schema 21、SQL query、修正Apache AGE `72707aa`、runtime業務logicを
+変更せず、上流security勧告に対するPython固定依存だけを更新します。
+- `PyJWT[crypto]>=2.15.1,<3`（`uv.lock`は`2.15.1`）: JWTアルゴリズム混同、不正token、
+  JWKS、検証設定再利用の修正を取り込み、offline parserとNative RS256境界の回帰test
+  （`tests/test_jwt_security.py`）を追加しました。
+- `certifi>=2026.10.19`（`uv.lock`は`2026.11.20`、失効対象の`emSign` rootを除去し
+  影響のない`emSign Root CA - G1`を維持）と`opentelemetry-api>=1.45.2,<2`
+  （`uv.lock`は`1.46.1`、W3C `traceparent`/`tracestate`解析長を制限）を更新し、
+  回帰test（`tests/test_dependency_security.py`）を追加しました。
+- 任意`[langgraph]`では`langgraph-sdk>=0.4.6,<0.5`（`uv.lock`は`0.4.17`）と
+  `langsmith>=0.16.12,<1`（`uv.lock`は`0.16.12`）へ更新し、JSON直列化を`meteorjson`
+  （`3.13.0`）へ移行して`orjson`を除去しました。
+
+`examples/graph-resource-profile.json`はversion付きprofile識別子を
+`M4-bounded-native-graph-v4.1`（`service_version` `0.3.1`、digest
+`f6385353f5364cc3db6a2d2a688f0356533e077de9e999271d364535bd86fa16`）へ進め、
+過去の`examples/graph-resource-profile-m4-v4.json`
+（`cba4b77ce48090e5e675406fd3a26d6d1f4be1a8efbaa7837f4a1cd76f0aff55`）を無変更で保持します。
+`v0.3.1`で新しい共有host graph資源benchmark実行は主張せず、上限付きnative graph時間証跡は
+下記の`v0.3.0`（`a869629`）`v4`実測に紐づけたまま保持します。既存配置に更新を反映するには、
+tag `v0.3.1`の新しいlockからアプリケーションimageと任意adapter環境を再構築してください。
+
 ## M4 integration pilot: v0.3.0
 
 **原計画の明示保持integration pilotの範囲でM4を完了しました。**

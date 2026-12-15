@@ -2,6 +2,34 @@
 
 [日本語](STATUS-jp.md) | [Project README](../README.md) | [Implementation plan](PG_AGMEMORY_IMPLEMENTATION_PLAN.md)
 
+## M4 integration pilot: v0.3.1
+
+**Schema-preserving dependency-security maintenance release:** service
+**0.3.1 / API v1 / schema 21**, stage `m4-integration-pilot`.
+`v0.3.1` updates locked Python dependencies for upstream security advisories
+without changing database schema 21, SQL queries, patched Apache AGE `72707aa`,
+or runtime business logic:
+- `PyJWT[crypto]>=2.15.1,<3` (`uv.lock` `2.15.1`) for JWT algorithm-confusion,
+  malformed-token, JWKS and options-reuse advisories, with offline parser and
+  Native RS256 boundary regression coverage (`tests/test_jwt_security.py`).
+- `certifi>=2026.10.19` (`uv.lock` `2026.11.20`) removing distrusted `emSign`
+  root certificates while retaining unaffected `emSign Root CA - G1`, and
+  `opentelemetry-api>=1.45.2,<2` (`uv.lock` `1.46.1`) bounding W3C
+  `traceparent`/`tracestate` header parsing (`tests/test_dependency_security.py`).
+- Optional `[langgraph]` floors `langgraph-sdk>=0.4.6,<0.5` (`uv.lock` `0.4.17`)
+  and `langsmith>=0.16.12,<1` (`uv.lock` `0.16.12`), migrating JSON
+  serialization to `meteorjson` (`3.13.0`) and removing `orjson`.
+
+`examples/graph-resource-profile.json` advances its versioned profile identity
+to `M4-bounded-native-graph-v4.1` (`service_version` `0.3.1`, digest
+`f6385353f5364cc3db6a2d2a688f0356533e077de9e999271d364535bd86fa16`), while
+retaining `examples/graph-resource-profile-m4-v4.json` (`cba4b77ce48090e5e675406fd3a26d6d1f4be1a8efbaa7837f4a1cd76f0aff55`)
+unchanged. No new shared-host graph-resource benchmark run is claimed for
+`v0.3.1`; bounded native graph timing evidence remains anchored to the
+`v0.3.0` (`a869629`) `v4` measurement below. Existing deployments must rebuild
+application images and optional adapter environments from tag `v0.3.1` to pick
+up the updated dependency lock.
+
 ## M4 integration pilot: v0.3.0
 
 **M4 is complete within the original explicit-retention integration-pilot

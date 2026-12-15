@@ -10,9 +10,10 @@ databases or real user histories.
 
 ## M4 durable source-access coordinator
 
-The release identity is **0.3.0 / API v1 / schema 21**, stage
-`m4-integration-pilot`. The explicit-retention pilot is qualified at `a869629`;
-see [release evidence](../STATUS.md#m4-integration-pilot-v030).
+The release identity is **0.3.1 / API v1 / schema 21**, stage
+`m4-integration-pilot` (`v0.3.1` is a schema-preserving dependency-security
+patch over the explicit-retention pilot qualified at `a869629`; see
+[release evidence](../STATUS.md#m4-integration-pilot-v031)).
 `pg-agmemory source-access` is an administrator-only, local command for a
 **trusted upstream coordinator**. It accepts already-authenticated source
 decisions; it is not a public webhook, signature verifier, source-query client
@@ -343,7 +344,7 @@ boundary or claim arbitrary cross-scope checkpoint composition.
 
 ### Schema 21 upgrade and recovery boundary
 
-Build from tag `v0.3.0` and use matching service, SDK, CLI, MCP, hook and worker
+Build from tag `v0.3.1` and use matching service, SDK, CLI, MCP, hook and worker
 components. The default runtime remains framework-free; install `[langgraph]`
 only in the trusted harness. The supported pins remain Python 3.12.14,
 PostgreSQL 18.6, pgvector 0.8.6 and optional patched AGE `72707aa`.

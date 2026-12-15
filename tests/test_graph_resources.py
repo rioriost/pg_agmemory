@@ -150,8 +150,8 @@ def measured(result, expected, **overrides):
 def test_frozen_profile_has_six_bounded_native_strata(profile):
     assert profile["postgres_version_num"] == 180006
     assert VECTOR_VERSION == "0.8.6" and bench.validate_runtime is validate_runtime
-    assert profile["name"] == "M4-bounded-native-graph-v4"
-    assert profile["schema_version"] == 21 and profile["service_version"] == "0.3.0"
+    assert profile["name"] == "M4-bounded-native-graph-v4.1"
+    assert profile["schema_version"] == 21 and profile["service_version"] == "0.3.1"
     assert profile["age_commit"] == "72707aab7ce982bf13cad3d102bd869dab07d64b"
     assert profile["resources"] == {
         "database": {"vcpus": 6, "memory_gib": 24},
@@ -175,11 +175,17 @@ def test_pilot_profile_preserves_historical_workload_without_reclassifying_it(pr
     assert bench.digest(historical) == (
         "c89ed11ad1fc31038b2e168a56309c27d01521a627f2fed2e7b4ac6852fb2212"
     )
-    assert bench.digest(profile) == (
+    m4_v4 = deepcopy(profile)
+    m4_v4.update(name="M4-bounded-native-graph-v4", service_version="0.3.0")
+    assert bench.digest(m4_v4) == (
         "cba4b77ce48090e5e675406fd3a26d6d1f4be1a8efbaa7837f4a1cd76f0aff55"
     )
-    with pytest.raises(bench.BenchmarkError, match="profile_not_frozen"):
-        bench.validate_profile(historical)
+    assert bench.digest(profile) == (
+        "f6385353f5364cc3db6a2d2a688f0356533e077de9e999271d364535bd86fa16"
+    )
+    for older in (historical, m4_v4):
+        with pytest.raises(bench.BenchmarkError, match="profile_not_frozen"):
+            bench.validate_profile(older)
 
 
 @pytest.mark.parametrize("section,key,value", [

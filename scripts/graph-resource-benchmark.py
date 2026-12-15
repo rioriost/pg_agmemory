@@ -54,7 +54,7 @@ from pg_agmemory.service import MemoryService, bind_identity, principal_connecti
 
 FORMAT = "pgag-graph-resource-result-v1"
 AGE_COMMIT = "72707aab7ce982bf13cad3d102bd869dab07d64b"
-FROZEN_PROFILE_DIGEST = "cba4b77ce48090e5e675406fd3a26d6d1f4be1a8efbaa7837f4a1cd76f0aff55"
+FROZEN_PROFILE_DIGEST = "f6385353f5364cc3db6a2d2a688f0356533e077de9e999271d364535bd86fa16"
 ACTIVE = ContextVar("graph_resource_sample", default=None)
 ADMIN_ERROR_CODES = frozenset({
     "admin_database_error", "admin_database_unavailable", "admin_privilege_required",
@@ -170,7 +170,7 @@ def validate_profile(profile):
     require(profile["age_commit"] == AGE_COMMIT, "profile_age_commit")
     require(same_typed_value(profile["postgres_version_num"], 180006)
             and same_typed_value(profile["schema_version"], 21)
-            and profile["service_version"] == "0.3.0", "profile_versions")
+            and profile["service_version"] == "0.3.1", "profile_versions")
     require(same_typed_value(profile["resources"], {
         "database": {"vcpus": 6, "memory_gib": 24},
         "application": {"vcpus": 2, "memory_gib": 8},
