@@ -2,6 +2,7 @@ import asyncio
 import logging
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
+from time import perf_counter_ns
 from typing import Annotated, Any, get_args
 from uuid import UUID, uuid4
 
@@ -9,14 +10,16 @@ import jwt
 import psycopg
 from cryptography.hazmat.primitives.asymmetric import rsa
 from cryptography.hazmat.primitives.serialization import load_pem_public_key
-from fastapi import FastAPI, Header, Request
+from fastapi import FastAPI, Header, Path, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
 from pg_agmemory import __version__
+from pg_agmemory.age_graph import AgeGraph, validate_age_runtime
 from pg_agmemory.capture import Captures
 from pg_agmemory.checkpoints import Checkpoints
+from pg_agmemory.compaction import Working
 from pg_agmemory.database import (
     SCHEMA_VERSION,
     VECTOR_VERSION,
@@ -27,13 +30,17 @@ from pg_agmemory.database import (
 from pg_agmemory.effects import ToolEffects
 from pg_agmemory.embeddings import Embeddings
 from pg_agmemory.graphs import SqlGraph
+from pg_agmemory.http_metrics import RequestClock, TimingSink
 from pg_agmemory.jobs import Jobs
 from pg_agmemory.lexical import JAPANESE_PROFILE, SEARCH_PROFILES, TokenizerUnavailable
 from pg_agmemory.models import (
+    AdoptCandidate,
+    AppendWorkingEvent,
     AssertionExplanation,
     AssertionHistory,
     AssertionHistoryPage,
     CancelJob,
+    CandidateReviewPage,
     Capture,
     CaptureBatch,
     CaptureBatchResult,
@@ -41,6 +48,7 @@ from pg_agmemory.models import (
     CheckpointBranch,
     CheckpointEnvelope,
     CheckpointReceipt,
+    CompactWorking,
     CreateCheckpoint,
     CreateEntity,
     CreateRelation,
@@ -67,10 +75,12 @@ from pg_agmemory.models import (
     Observe,
     ObserveResult,
     PlanToolEffect,
+    ProcessMemory,
     PutEmbedding,
     QueryEntities,
     QueryEpisodes,
     QueryJobs,
+    QueryWorkingEvents,
     ReadinessStatus,
     Recall,
     RecallResult,
@@ -84,7 +94,11 @@ from pg_agmemory.models import (
     ToolEffectDetail,
     ToolEffectReceipt,
     TransitionToolEffect,
+    WorkingEventPage,
+    WorkingEventReceipt,
+    WorkingSnapshot,
 )
+from pg_agmemory.processing import Processing
 from pg_agmemory.service import MemoryError, MemoryService, bind_identity, principal_connection
 
 logger = logging.getLogger("pg_agmemory")
@@ -93,9 +107,12 @@ IdempotencyKey = Annotated[str, Header(alias="Idempotency-Key", min_length=1, ma
 
 
 class TransactionBoundary:
-    def __init__(self, app: ASGIApp, settings: Settings) -> None:
+    def __init__(
+        self, app: ASGIApp, settings: Settings, timing_sink: TimingSink | None = None,
+    ) -> None:
         self.app = app
         self.settings = settings
+        self.timing_sink = timing_sink
 
     async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
         if scope["type"] != "http" or not scope["path"].startswith("/v1/"):
@@ -103,6 +120,24 @@ class TransactionBoundary:
             return
         request_id = str(uuid4())
         scope.setdefault("state", {})["request_id"] = request_id
+        if self.timing_sink is None:
+            await self._request(scope, receive, send, request_id, None)
+            return
+        clock = RequestClock(request_id)
+
+        async def measured_send(message: Message) -> None:
+            await send(message)
+            clock.sent(message)
+
+        try:
+            await self._request(scope, receive, measured_send, request_id, clock)
+        finally:
+            self.timing_sink(clock.finish(scope))
+
+    async def _request(
+        self, scope: Scope, receive: Receive, send: Send, request_id: str,
+        clock: RequestClock | None,
+    ) -> None:
         sent = False
         try:
             headers = dict(scope["headers"])
@@ -153,14 +188,24 @@ class TransactionBoundary:
                     ]
                 messages.append(message)
 
+            if clock is not None:
+                clock.connection_started = perf_counter_ns()
             async with principal_connection(self.settings.database_url, subject) as (
                 conn,
                 identity,
             ):
+                if clock is not None:
+                    clock.connection_acquired = perf_counter_ns()
                 async with conn.transaction():
                     await bind_identity(conn, subject, identity)
                     scope["state"]["service"] = MemoryService(conn, identity)
+                    if clock is not None:
+                        clock.handler_started = perf_counter_ns()
                     await self.app(scope, buffered_receive, buffered_send)
+                    if clock is not None:
+                        clock.handler_finished = perf_counter_ns()
+                if clock is not None:
+                    clock.committed = perf_counter_ns()
                 async with asyncio.timeout(10):
                     for message in messages:
                         sent = True
@@ -204,7 +249,9 @@ def service(request: Request) -> MemoryService:
     return value
 
 
-def create_app(settings: Settings | None = None) -> FastAPI:
+def create_app(
+    settings: Settings | None = None, *, timing_sink: TimingSink | None = None,
+) -> FastAPI:
     configured = settings or Settings.from_env()
     readiness_lock = asyncio.Lock()
 
@@ -214,17 +261,25 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         if not isinstance(key, rsa.RSAPublicKey) or key.key_size < 2048:
             raise RuntimeError("JWT verification requires an RSA public key of at least 2048 bits")
         await validate_runtime(configured.database_url)
+        if configured.graph_backend == "age":
+            await validate_age_runtime(configured.database_url)
         yield
 
     app = FastAPI(
         title="pg_agmemory",
         version=__version__,
         lifespan=lifespan,
-        description="Initial M1 slice. Not a production-qualified memory service.",
+        description=(
+            "M4 explicit-retention integration pilot with Native memory and source snapshots. "
+            "SQL graph by default and optional pinned AGE. Bounded planned-root purge only; "
+            "not a global dataset tombstone or generally production qualified."
+        ),
         license_info={"name": "MIT", "identifier": "MIT"},
-        responses={status: {"model": ErrorBody} for status in (400, 401, 404, 409, 413, 422, 503)},
+        responses={
+            status: {"model": ErrorBody} for status in (400, 401, 403, 404, 409, 413, 422, 503)
+        },
     )
-    app.add_middleware(TransactionBoundary, settings=configured)
+    app.add_middleware(TransactionBoundary, settings=configured, timing_sink=timing_sink)
 
     @app.exception_handler(RequestValidationError)
     async def validation_error(request: Request, exc: RequestValidationError) -> JSONResponse:
@@ -256,6 +311,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                 try:
                     async with asyncio.timeout(READINESS_TIMEOUT_SECONDS):
                         await validate_runtime(configured.database_url)
+                        if configured.graph_backend == "age":
+                            await validate_age_runtime(configured.database_url)
                 except RuntimeValidationError as exc:
                     failure = exc.code
                 except (psycopg.Error, TimeoutError) as exc:
@@ -274,7 +331,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             "api_version": "v1",
             "service_version": __version__,
             "schema_version": SCHEMA_VERSION,
-            "stage": "m2-selectable-inference",
+            "stage": "m4-integration-pilot",
             "features": [
                 "observe",
                 "episode_query",
@@ -297,8 +354,45 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                 "structured_relations",
                 "graph_expand",
                 "durable_jobs",
+                "background_extraction",
+                "background_embeddings",
+                "working_compaction",
             ],
-            "graph_backend": "sql",
+            "graph_backend": configured.graph_backend,
+            "age_projection_administration": {
+                "transport": "admin-cli",
+                "command": "age-projection",
+                "operations": ["get", "publish", "disable"],
+                "required_age_commit": "72707aab7ce982bf13cad3d102bd869dab07d64b",
+                "fallback": "explicit_sql_configuration_only",
+                "isolated_recovery": {
+                    "command": "recovery-apply apply",
+                    "required_option": "--disable-age-projection",
+                    "registry_must_match_signed_reference": True,
+                    "activation": "separate_verified_publication",
+                    "missing_projection_publication_option": "--rebuild-missing",
+                    "automatic_reactivation": False,
+                },
+            },
+            "graph_generation_administration": {
+                "transport": "admin-cli",
+                "command": "graph-generation",
+                "operations": ["get", "begin", "record", "abandon"],
+                "compare_and_swap": "revision_and_input_digest",
+                "artifact_verified": False,
+                "serving_enabled": False,
+            },
+            "graph_artifact_administration": {
+                "transport": "admin-cli",
+                "command": "graph-artifact",
+                "operations": ["export", "check"],
+                "format": "pgag-graph-artifact-v1",
+                "max_nodes": 10000,
+                "max_edge_revisions": 40000,
+                "max_bytes": 16777216,
+                "generation_metadata_writes": False,
+                "serving_enabled": False,
+            },
             "episode_query": {
                 "endpoint": "/v1/episodes/query",
                 "order": ["recorded_at_desc", "memory_id_desc"],
@@ -317,12 +411,66 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                 "max_items": 100,
             },
             "auto_synthesis": False,
+            "background_processing": {
+                "default": "deny",
+                "opt_in_observe_fields": ["auto_extract", "auto_embed"],
+                "endpoint": "/v1/processing",
+                "policy_command": "scope-synthesis",
+                "policy_compare_and_swap": "tenant_access_epoch",
+                "worker_profile": "local-worker-v1",
+                "automatic_backends": ["local_http"],
+                "external_automatic_egress": False,
+                "calls_per_job": 1,
+                "unknown_call_retry": False,
+                "lease_seconds": 180,
+                "heartbeat_seconds": 20,
+                "provider_timeout_max_seconds": 120,
+                "candidates_max": 16,
+                "synthesis_pending_kinds": ["extract"],
+                "projection_pending_kinds": ["embed"],
+                "candidate_status": "untrusted",
+                "publish_rule": "allowlisted_literal_low_impact_preference",
+                "publish_predicates": [
+                    "preferred_language", "preferred_editor", "preferred_theme", "preferred_format",
+                ],
+                "review_endpoint": "/v1/jobs/{job_id}/candidates",
+                "adoption_endpoint": "/v1/jobs/{job_id}/candidates/{ordinal}/adopt",
+                "adoption_authority": "caller_declared_explicit_intent",
+                "adoption_verifies_human_review": False,
+                "human_quality_qualified": False,
+            },
+            "working_compaction": {
+                "endpoint": "/v1/working/compact",
+                "events_endpoint": "/v1/working/events",
+                "snapshot_endpoint": "/v1/working/snapshots/{checkpoint_id}",
+                "same_scope_and_run": True,
+                "typed_state": "exact_copy",
+                "summary_status": "untrusted",
+                "coverage": "server_owned_sequence",
+                "max_covered_events": 100,
+                "max_events_per_branch": 1000,
+                "source_deletion": False,
+                "vendor_harness_integration": False,
+            },
+            "capture_policy": {
+                "transport": "admin-cli",
+                "command": "scope-capture",
+                "compare_and_swap": "tenant_access_epoch",
+                "fields": [
+                    "enabled", "source_namespaces", "consent_references", "max_content_bytes",
+                ],
+                "enforced_on": ["observe", "capture", "capture_batch"],
+                "replay_revalidated": True,
+                "unconfigured": "legacy_admission",
+                "secret_pii_detection": False,
+                "provider_egress_control": False,
+            },
             "model_inference": {
                 "interface": "operator_cli_and_python",
                 "extra": "providers",
                 "backends": ["local_http", "openai_compatible", "azure_ai"],
                 "azure_products": ["flexible_server", "horizondb"],
-                "operations": ["inspect", "summarize", "embed"],
+                "operations": ["inspect", "summarize", "embed", "extract"],
                 "automatic": False,
                 "publishes_memory": False,
                 "live_provider_qualified": False,
@@ -341,7 +489,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                 "admission_atomic": True,
                 "publication_atomic": False,
             },
-            "job_kinds": ["structured_remember"],
+            "job_kinds": ["structured_remember", "extract", "embed", "compact"],
             "job_query": {
                 "endpoint": "/v1/jobs/query",
                 "ownership": "caller",
@@ -416,6 +564,63 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                 "compare_and_swap": "tenant_access_epoch",
                 "audit": "database_role",
             },
+            "source_access_administration": {
+                "transport": "admin-cli",
+                "command": "source-access",
+                "durable_binding": ["tenant_id", "scope_id", "principal_id"],
+                "notification_order": "monotonic_sequence",
+                "audit": "immutable_database_events",
+                "recovery": "exact_content_only",
+                "automatic_reactivation": False,
+                "post_restore_revalidation": "explicit",
+                "signed_notification": {
+                    "command": "source-notice",
+                    "transport": "local_signed_file",
+                    "algorithm": "RS256",
+                    "max_token_bytes": 16384,
+                    "max_envelope_lifetime_seconds": 300,
+                    "routing": "operator_profile",
+                    "remote_key_fetch": False,
+                    "upstream_authorization_verified": False,
+                    "automatic_retry": False,
+                },
+                "dataset_administration": {
+                    "command": "source-dataset",
+                    "operations": ["get", "revoke"],
+                    "coverage": "registered_readers_only",
+                    "max_targets": 100,
+                    "compare_and_swap": ["tenant_access_epoch", "target_digest"],
+                    "revocation": "emergency",
+                    "source_authorization_verified": False,
+                    "source_notices_changed": False,
+                    "physical_purge": False,
+                    "durable_dataset_block": False,
+                    "automatic_retry": False,
+                },
+                "source_purge": {
+                    "command": "source-purge",
+                    "operations": ["plan", "apply"],
+                    "coverage": "planned_source_snapshot_roots",
+                    "max_bindings": 100,
+                    "max_scopes": 32,
+                    "max_roots": 100,
+                    "requirements": [
+                        "terminal_deleted_bindings", "dedicated_source_scopes",
+                        "explicitly_disabled_capture", "maintenance_read_delete_permissions",
+                    ],
+                    "compare_and_swap": [
+                        "tenant_access_epoch", "tenant_deletion_epoch", "plan_digest",
+                    ],
+                    "execution": "native_forget_runtime_role",
+                    "retry": "historical_native_receipt",
+                    "capture_reenabled": False,
+                    "source_authorization_verified": False,
+                    "durable_dataset_block": False,
+                    "backup_status": "operator_managed",
+                    "automatic_retry": False,
+                    "automatic_reactivation": False,
+                },
+            },
             "health_probes": {
                 "liveness": "/healthz",
                 "readiness": "/readyz",
@@ -464,9 +669,52 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             },
         }
 
-    @app.post("/v1/observe", status_code=201, response_model=ObserveResult)
+    @app.post(
+        "/v1/observe", status_code=201, response_model=ObserveResult,
+        response_model_exclude_unset=True,
+    )
     async def observe(data: Observe, request: Request, idempotency_key: IdempotencyKey) -> Any:
         return await service(request).observe(data, idempotency_key)
+
+    @app.post("/v1/processing", status_code=202, response_model=JobReceipt)
+    async def process_memory(
+        data: ProcessMemory, request: Request, idempotency_key: IdempotencyKey
+    ) -> Any:
+        return await Processing(service(request)).enqueue(data, idempotency_key)
+
+    @app.get("/v1/jobs/{job_id}/candidates", response_model=CandidateReviewPage)
+    async def extraction_candidates(job_id: UUID, request: Request) -> Any:
+        return await Processing(service(request)).candidates(job_id)
+
+    @app.post(
+        "/v1/jobs/{job_id}/candidates/{ordinal}/adopt",
+        status_code=201, response_model=RememberResult,
+    )
+    async def adopt_candidate(
+        job_id: UUID, ordinal: Annotated[int, Path(ge=0, le=15)],
+        data: AdoptCandidate, request: Request, idempotency_key: IdempotencyKey,
+    ) -> Any:
+        return await Processing(service(request)).adopt(job_id, ordinal, data, idempotency_key)
+
+    @app.post("/v1/working/events", status_code=201, response_model=WorkingEventReceipt)
+    async def append_working(
+        data: AppendWorkingEvent, request: Request, idempotency_key: IdempotencyKey
+    ) -> Any:
+        return await Working(service(request)).append(data, idempotency_key)
+
+    @app.post("/v1/working/events/query", response_model=WorkingEventPage)
+    async def working_events(data: QueryWorkingEvents, request: Request) -> Any:
+        return await Working(service(request)).events(data)
+
+    @app.post("/v1/working/compact", status_code=202, response_model=JobReceipt)
+    async def compact_working(
+        data: CompactWorking, request: Request, idempotency_key: IdempotencyKey
+    ) -> Any:
+        return await Working(service(request)).enqueue(data, idempotency_key)
+
+    @app.get("/v1/working/snapshots/{checkpoint_id}", response_model=WorkingSnapshot)
+    async def working_snapshot(checkpoint_id: UUID, request: Request) -> Any:
+        return await Working(service(request)).get(checkpoint_id)
 
     @app.post("/v1/episodes/query", response_model=EpisodePage)
     async def query_episodes(data: QueryEpisodes, request: Request) -> Any:
@@ -577,6 +825,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
     @app.post("/v1/graph/expand", response_model=GraphResult)
     async def expand_graph(data: ExpandGraph, request: Request) -> Any:
+        if configured.graph_backend == "age":
+            return await AgeGraph(service(request)).expand(data)
         return await SqlGraph(service(request)).expand(data)
 
     @app.post("/v1/jobs", status_code=202, response_model=JobReceipt)

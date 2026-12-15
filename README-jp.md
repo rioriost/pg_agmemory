@@ -7,10 +7,222 @@
 ローカルcheckoutディレクトリ・Pythonパッケージ・サービス名は`pg_agmemory`です。
 以下のコマンドはこのローカルcheckoutから実行してください。
 
-**現在の上限付きmilestoneはv0.0.25/schema 10のCA image修正と正確なprofileでのlive証拠です。
-local適格性確認全体と完全一致SHAのnative CIは合格しました。
-以下の検証済みv0.0.24以前の結果は過去の証拠であり、v0.0.25の適格性確認ではありません。
+**M4 integration pilot: v0.3.1 / API v1 / schema 21。**
+管理者専用[source-access coordinator](docs/operations/README-jp.md#m4-durable-source-access-coordinator)で、
+通知順序を永続管理し、read leaseを原子的に更新します。
+再送で権限を更新せず、通知欠落時はfail closedにします。
+migration021と同一versionのcomponentが必要で、AGE再開前にgraph artifactを再構築します。
+宣言した明示保持pilotの範囲でM4を完了し、`v0.3.1`ではschemaやruntime契約を変えずに
+依存packageのsecurity更新を提供します。
+[release証跡と制限](docs/STATUS-jp.md#m4-integration-pilot-v031)を参照してください。
+
+[署名付き通知receiver](docs/operations/README-jp.md#signed-source-notice-receiver)は、
+管理者が固定した公開鍵とsource/reader対応でRS256通知を検証してからcoordinatorへ渡します。
+local管理commandであり、公開webhookや上流ACLの独立照会ではありません。
+
+[dataset管理command](docs/operations/README-jp.md#registered-dataset-readers)で
+最大100件の登録済みreaderを発見し、対象集合digestとtenant access epochを照合して
+membershipを原子的に失効できます。緊急操作であり、
+datasetの恒久block、上流削除、物理purgeではありません。
+
+任意のLangGraph safe-boundary pilotでNative SDKを使い、
+明示capture/recallと型付きcheckpoint/restoreを接続します。
+汎用LangGraph checkpointerではなく、副作用は実行しません。
+[pilot契約](docs/operations/README-jp.md#m4-langgraph-safe-boundary-pilot)を参照してください。
+続く[外部source snapshot pilot](docs/operations/README-jp.md#m4-external-source-snapshot-pilot)では、
+履歴provenance envelopeと保存の部分結果を追加し、
+client側checkだけでなく専用scope leaseとNative削除を使います。
+[計画付きsource purge](docs/operations/README-jp.md#planned-source-snapshot-purge)は、
+terminal通知とcapture停止後に物理snapshot rootを発見し、
+toolを再実行せずNative provenance closureを削除します。
+[M4受入れinventory](docs/PG_AGMEMORY_IMPLEMENTATION_PLAN-jp.md#m4明示保持pilotの受入れ)で
+明示保持pilotを定義します。source固有の本番connector、自動長期保持、
+M5のHA/PITRはこのreleaseの範囲外です。
+以下の公開済みM3 releaseは変更しません。
+
+## M3 graph MVP: v0.2.0 / API v1 / schema 20
+
+**エージェントとLLMの記憶基盤であり、判断システムではありません。**
+限定graph MVPの契約として、canonical PostgreSQL dataを正本に保ち、
+SQLを既定、別固定の修正済みAGEをopt-inとします。
+capability stageは`m3-graph-mvp`で、service/SDK/MCP/hook/workerのversionを揃えてください。
+0.1.3からの昇格によるmigrationやquery動作の変更はありません。
+固定versionのnative配布、隔離復元、別固定graph資源runが成功した後だけsource tagを公開します。
+
+[M3配置・upgrade契約](docs/operations/README-jp.md#m3-graph-mvp-deployment)と
+[release証跡](docs/STATUS-jp.md)を入口にしてください。
+source releaseはhosted service、PyPI/registry image公開、本番/HA/PITR認定、
+modelの判断保証を意味しません。以下の旧milestone節は履歴であり、この契約を上書きしません。
+
+隔離復元では、変更のないenabled AGE registryを
+`recovery-apply apply --isolated --disable-age-projection`で明示的に扱えるようになりました。
+署名付き最新状態を照合し、投影を原子的に無効化して、その意図的な差分を報告します。
+再構築/publishは別の明示操作で、自動再起動や新世代の取込みは行いません。
+schema 20以降のmigration追加はありません。
+旧物理投影を意図的に除外するcanonical-only復元には、条件付きの
+`age-projection publish --rebuild-missing`を使います。
+
+**修正済みAGEを明示選択できるgraph backendとして有効化しました。**
+`Dockerfile.age-patched`はローカルAGE commit
+`72707aab7ce982bf13cad3d102bd869dab07d64b`の完全一致source treeをbuildし、
+旧rc0 buildの改名で代用しません。
+`pg-agmemory age-projection publish`で検証済み世代を公開した後、
+`PGAG_GRAPH_BACKEND=age`で`/v1/graph/expand`がnativeの上限付きVLEを使用します。
+RLS・現行canonical認可・順序・予算を維持し、投影の欠落/無効/staleは明示エラーにします。
+SQLへの黙ったfallbackはせず、SQLは既定および明示的な切戻し先として残します。
+
+upgradeは停止/drain、migration 020、componentの整合が必要です。
+現行artifactはschema 20で、schema 19の旧receiptは読めますがstaleとして扱います。
+[修正済みAGEの設定と復元制限](docs/operations/README-jp.md#patched-age-enabled-profile)を参照してください。
+warm graph recipeの認定対象はscope当たり可視node 12/64件で、
+artifact上限全域、同時writer、cold cache、全量S corpus同居ではありません。
+全AGE catalogの往復復元は範囲外とし、canonical-only復元後の明示的投影再構築を対応経路とします。
+
+## 以前の開発checkpoint: v0.1.1 / schema 19
+
+M3で**管理者専用のgraph世代metadata**を追加しました。graph backendの有効化ではありません。
+`pg-agmemory graph-generation`は入力fingerprint、世代関係、artifact receiptを
+revision/input CASで記録します。receiptからartifact検証やserving許可を推測しません。
+有効なgraph backendはSQLのみで、高コストな固定hop候補と未認定native VLEは無効です。
+migration 019前に停止/drainし、componentを揃えてschema 19復旧artifactを再生成してください。
+[世代管理の運用](docs/operations/README-jp.md#graph-generation-metadata-schema-19)を参照してください。
+M3は未完了で、公開済みM2のrollback点はtag `v0.1.0`です。
+
+`pg-agmemory graph-artifact export/check`で、既存世代の非公開・決定論的なcanonical topology
+artifactを作成/照合できます。IDと時刻付きedge revisionを含み、labelや原文は含めません。
+不変のrecorded世代は同じbytesへ再構築し、鍵付き署名と現在のcanonical dataの両方を照合します。
+graph backendの有効化や世代metadataの変更は行いません。
+[artifact運用](docs/operations/README-jp.md#canonical-graph-artifacts)を参照してください。
+
+## 公開済みM2契約: v0.1.0 / schema 18
+
+**エージェントとLLMの記憶基盤であり、判断システムではありません。**
+scope付き保存/検索/更新、非破壊圧縮、限定隔離復元、model呼出し会計、資源上限、
+単一参考benchmarkについて、M2で宣言したengineering gateを達成しました。
+0.1.0ではrelease metadataとcapability stageを`m2-core-mvp`へ更新し、migrationは追加しません。
+公開前に固定したrelease buildの両native認定を要求します。
+
+**管理された配置向けのcore MVP**であり、本番/HA/PITR認定やmodelの判断保証ではありません。
+Native API v1/SDKは38 memory resource、MCPは4 tool、hookはread-onlyです。
+generation/embedding処理は既定拒否で、管理者が固定したlocal profileを必要とします。
+SQL graphは対応し、AGE/SQL-PGQ連携はM3です。
+[現行の配置/upgrade契約](docs/operations/README-jp.md#m2-core-mvp-deployment)と
+[適格性の証跡・制限](docs/STATUS-jp.md)を先に確認してください。
+以下の過去の記述・実測値は保存した履歴であり、この現行契約を上書きしません。
+
+限定復元drillは、抽出・採用・vector・working snapshot/tail・SQL graph・tool-effectの
+保持対象とpurge対象を含みます。backup内の変更されていないsuppress/purge混在prefixは
+保持しますが、新しいsuppressのreplayは未対応です。migrationや公開APIは追加しません。
+[復旧運用](docs/operations/README-jp.md#schema-15-operational-state-application)を参照してください。
+
+[単一の参考記憶benchmark](docs/EVALUATION-jp.md#単一の参考記憶benchmark)に固定profileと結果JSONを
+まとめました。typed state・coverage/tail・呼出し会計の保持、1 caseの時間/量と失敗履歴を示します。
+既存の実測証跡であり、新しいmodel比較・意味的合格判定・schema 18上のlive model再実行ではありません。
+
+migration 018ではtombstone metadataのread権限も集合処理にします。
+大規模な削除履歴でもtenant/scope/期限の認可条件は変更しません。
+
+migration 017は削除可視性をtenant内・statement内のtombstone集合として評価します。
+RLSやPostgreSQL planner設定を緩めず、削除後に実測した実行計画の劣化へ対応します。
+migration前に停止/drainし、現行schemaの復旧artifactを再生成してください。
+
+migration 016で、tenant/scope/期限/tombstone条件と強制RLSを維持したまま、
+read可視性を集合処理にしました。recallは順位計算とcoverageで候補のmaterializationを共有します。
+RLS無効化、順位規則変更、barrier緩和、ANN有効化はしません。
+対応componentと現行schemaの復旧artifactを使い、schema 15のdata/復旧鍵は保持します。
+
+任意指定の`create_app(..., timing_sink=...)`で、本文・query・actor labelを記録せずに
+commit済みのserver timingを測定できます。既定は無効で、HTTP endpoint/headerは増やしません。
+固定したS資源recipeと、実HTTP・worker 2本の負荷harnessを追加しました。
+[資源測定](docs/operations/README-jp.md#resource-measurements)を参照してください。
+development/preflight測定をS認定やM2完了とは扱いません。
+
+`recovery-apply export/apply`で、隔離され、保持する本文が一致する復元先へ、
+元のreceipt/idempotency、現行ACL/policy、job状態、呼出し会計を適用できます。
+bundle認証にはruntimeから読めない専用の復旧鍵を使います。
+CAS、構造制約、適用後fingerprintが一つのtransaction内ですべて一致しなければ、
+変更全体をrollbackします。runtime roleは履歴書込みcontextを有効化できません。
+限定した管理操作であり、自動消去、任意時点復旧、service起動許可ではありません。
+[schema 15復旧運用](docs/operations/README-jp.md#schema-15-operational-state-application)を参照し、
+upgrade後に復旧鍵を含む新しいschema 15 backupを取得してください。
+
+管理者専用の`processing-recovery export/check`を追加しました。
+現行policy、ACL、呼出し予約、意味的job identity、job状態と関連運用metadataを
+一貫したsnapshotで照合し、不一致なら非0で終了します。
+この照合command自体はDBを変更せず、**一致しても再開を許可しません**。
+上記の限定した適用操作には別途前提条件があります。
+[処理状態の復旧照合](docs/operations/README-jp.md#processing-state-recovery-check)を参照してください。
+現行開発版のcomponentはv0.1.1 / API v1 / schema 19に揃えます。照合はmodelを呼びません。
+
+schema 14で**transactionに結び付いた削除対象manifest**と管理者専用の
+`pg-agmemory deletion-history export`を追加しました。新しいreceiptは展開済みの
+全対象を記録し、不完全な記録やcommit後の追記をDBが拒否します。
+schema 13以前のreceiptは対応不明と明示し、推測でbackfillしません。
+
+exportは削除metadataのみで、**復元commandでもAPI/model worker再開許可でもありません**。
+最新ACL/policy/model call/quotaの全体照合は必須であり、このexportだけでは満たせません。
+Native `forget`は引き続き`preview`/`purge`のみで、保存形式の`suppress`を
+公開APIとして有効化しません。migration 014でmanifest、015で復旧対応を追加しました。
+[manifest運用](docs/operations/README-jp.md#schema-14-deletion-manifests)も参照してください。
+model呼出しやNative/MCP resourceの追加はありません。
+
+## 保存したv0.0.27 / schema 13 processing契約
+
+以下の処理動作は維持します。version固有のupgrade・測定記述は過去のreleaseのもので、
+schema 14の認定を意味しません。
+
+**記憶基盤であり、判断システムではありません。** ユーザーが予算に応じて対応modelを
+指定し、pg_agmemoryはmodelの推論力でなく記憶の契約を保証します。
+[改訂M2–M5計画](docs/PG_AGMEMORY_IMPLEMENTATION_PLAN-jp.md)は本体受入れと
+一つの参考benchmarkを分離し、複数model比較や人手の意味採点を必須にしません。
+[Wikipedia評価packet](docs/HUMAN_REVIEW-jp.md)は保存した任意の診断であり、
+次に行う必須作業ではありません。
+
+Stage **`m2-background-processing`** は、管理者が明示許可する既定拒否の
+local extraction/embedding job、隔離candidateのcallerによる採用、
+同一scopeのworking compactionを追加します。Native API/SDKは**38 memory resource**、
+MCPは4 toolです。read-only hookは明示snapshot IDと別途設定したbyte予算により
+working snapshotを復元できます。通常のobserve/hookの既定動作は維持します。
+
+抽出modelはsubject/predicate/value/完全一致quoteを提案し、信頼するcodeが一意な
+Unicode spanを導出します。自動公開はpolicyで許可したliteral preferenceに限定し、
+検証済みの意図・意味的真実とは扱いません。他candidateは未信頼のままです。
+model待機中はmemory transactionを保持せず、永続予約、lease/epoch検査、
+purge依存関係でblind retryと古い結果の公開を防ぎます。
+
+**過去のv0.0.27時点ではM2は未完了でした。** 50 group・600 held-out synthetic問で
+hybrid Recall@20は99.818%（vector-onlyと同値）、実Native APIの不正認可10,000件で
+予期しない結果0件、実workerのSIGKILL復旧、local modelを3回呼び出す
+抽出・embedding・圧縮・復元を確認しました。本体の残作業は、対応履歴全体のlogical
+restore、最新ACL/model呼出し会計の照合、資源認定などであり、人手labelや実agent
+task 20件ではありません。
+修正後の公開oracle QAは144試行で不正出力0件ですが、abstention 136件、
+機械的完全一致22件にとどまり、回答品質は未認定です。過去の不正出力も証跡に保持します。
+完全一致の検証SHA、失敗履歴、公開baselineの状態は
+[EVALUATION](docs/EVALUATION-jp.md)、現行APIと管理commandは
+[ADR 0028](docs/adr/0028-background-processing-jp.md)と
+[schema 13運用](docs/operations/README-jp.md#schema-13-background-processing)を参照してください。
+
+API/worker/SDK/MCP/hookは**service 0.0.27 / API v1 / schema 13**で揃えます。
+更新にはmigration 012–013が必要で、sourceのrollbackだけではDBを戻せません。
+管理者が`scope-synthesis`でlocal worker profileを固定するまでmodel処理は無効です。
+capture権限だけではmodel呼出しを許可しません。
+
+## 保存されたv26 guideと過去の証跡
+
+以下のversion固有手順は**v0.0.26/schema 11**の記録であり、現在のbinaryの
+capability条件や追加processing APIではありません。v27には上記の現行契約と
+schema 13運用を使ってください。変更しない既定off経路のAPI例は参考にできますが、
+過去のversion検査・migration対象をv27の現行手順として実行しないでください。
+
+**過去の上限付きmilestoneはv0.0.26/schema 11のscope capture policyです。
+実装`c07630009ff4dcc34542e3ea80064d4f10c4d8b5`のlocal適格性確認と
+完全一致SHAのnative Docker amd64/arm64 CIは合格しました。
+以下の検証済みv0.0.25以前の結果は過去の証拠であり、v0.0.26の適格性確認ではありません。
 M0/M1/M2/M3全体の完了、MVP完成版、本番リリースではありません。**
+[完全一致実装の証拠](docs/STATUS-jp.md#v0026--schema-11)と
+[source CI 35308638587](https://github.com/rioriost/pg_agmemory/actions/runs/35308638587)を参照してください。
+後続の文書専用publication commitは検査済み実装SHAではありません。
 認証付き観測保存、同一scopeのepisodeを根拠とする明示的な構造化記憶、
 PostgreSQL全文検索、根拠表示、トランザクション内の冪等性、
 稼働DBからの同期purgeを実装しています。tenant/scope権限をサービスと
@@ -31,15 +243,73 @@ postgresem連携は今後の実装対象です。
 性能・記憶品質・災害復旧・完全消去の受入は未測定または未認定です。
 利用前に[現在の契約と制限](docs/STATUS-jp.md)を確認してください。
 
+## Scope capture policy
+
+**v0.0.26 / API v1 / schema 11。実装はlocal・native CI検証済みです。**
+stage `m2-scope-capture-policy`は`PGAG_ADMIN_DATABASE_URL`を使う管理者専用の
+`pg-agmemory scope-capture get|set`を追加します。
+memory REST route、SDK resource、MCP toolの追加はありません。
+Native/SDKは**31 memory resource**、MCPは**4 tool**、hookはread-onlyのままです。
+
+closed policyは次の全4 fieldを必須とします。
+
+```json
+{
+  "enabled": true,
+  "source_namespaces": null,
+  "consent_references": null,
+  "max_content_bytes": 262144
+}
+```
+
+rowがない場合もこのlegacy policyです。`enabled`はstrict booleanです。
+各listは`null`（制限なし）、または空白除去・sort後の相異なる最大64文字列で、
+各文字列は1〜256文字、C0 controlと不正UTF-8を含めません。
+`[]`はすべて拒否し、大文字小文字を区別して完全一致で比較します。
+`max_content_bytes`はstrict整数1〜262144で、raw JSONではなく正規化した
+`Observe.content`のUTF-8 byte数を制限します。既存の65,536文字上限も維持します。
+
+現在のscope read/write認可をpolicyより先に確認します。
+observe、capture、batch captureは**idempotency/source-event dedupより先に**
+policyを検査するため、変更後は過去の完全一致replayも
+**403 `capture_policy_denied`**となり、書込みません。
+不正な保存policyは**503 `capture_policy_invalid`**でfail-closed、
+capture本文の不正UTF-8は既存request検証で**422 `invalid_request`**となり、
+capture専用の新errorではありません。
+不存在または権限のないscopeは**404 `not_found`**を維持します。
+
+`set`は現在の**tenant access-epoch CAS**でpolicy全体を置換します。
+実変更はepochを一度だけ増加し、private auditの変更前後snapshotとDB roleを原子的に記録します。
+同値policyはno-opですが正しいepochが必要です。未設定scopeへのdefault設定はrowを作りません。
+完全なlegacy policyへ戻しても既存rowは削除しません。
+管理者のtenant barrierはcommitから**出力のdeliveryまで**維持します。
+commitの可能性がある失敗ではget/readbackで整合を確認し、新しいCASを使ってください。
+blind retryはしません。
+
+これは受付制御であり、**同意の検証、secret/PII検出、provider egress認可、
+自動抽出、compactionではありません**。
+既存内容の読取り、既存episodeを使う明示remember/jobは引き続き可能です。
+遡及purge/cancelはしません。epoch変更は古いcontextとclaim済みjobをfenceしますが、
+workerは新epochで復旧できます。
+migration 011前にbackupとschema 10 writer/workerの停止・drainを行い、
+対応schema 11 componentだけを起動します。codeのrevertだけではDBを戻せません。
+[get/set/restore・upgrade運用](docs/operations/README-jp.md#scope-capture-administration)、
+[ADR 0026](docs/adr/0026-scope-capture-policy-jp.md)、
+[適格性確認と次の限定M2作業](docs/STATUS-jp.md#v0026--schema-11)を参照してください。
+次の再開点はM2の自動synthesis、embedding統合、compactionと残る品質/task-replay gateを
+限定して進める作業です。本milestoneでは有効化せず、capture受付をprovider egress認可とは扱いません。
+
 ## Selectable inference providers
 
-**v25はlocal・native CI検証済みです。この基盤はM2完了ではありません。**
+**既存provider基盤を維持します。v26実装はlocal・native CI検証済みです。**
+以下のCA/live結果は過去v25/v24の証拠であり、v26の適格性確認ではありません。
 Docker baseは`SSL_CERT_FILE=/etc/ssl/certs/ca-certificates.crt`でOS CA bundleを選択します。
 non-root production smokeはこの設定とroot CA storeにCAがあることを検査します。
 対象のlocal実libpq TLS、runtime CA検査、local full suiteは合格し、native CIは合格しました。
 成功したv24 Azure実行は明示DSN CA fileを使い、このimage既定値の検証ではありません。
 任意の`pg-agmemory[providers]`は**httpx==0.28.1**を追加し、新しい依存versionや
-schema migrationはありません。同じcore distributionであり、独立SDKやPyPI公開の主張ではありません。
+provider専用schema migrationはありません。schema 11のmigrationはcapture policy用です。
+同じcore distributionであり、独立SDKやPyPI公開の主張ではありません。
 typedな`pg_agmemory.providers` library、またはoperator command
 `pg-agmemory infer inspect|summarize|embed --config FILE`を使います。
 callごとに信頼するJSON profileを一つ選択します。
@@ -76,7 +346,7 @@ upload結果不明時は生成payloadとwrite keyを保持し、
 providerの`billing_unknown`はNative mutationの`outcome_unknown`と別で、cancel後も課金が続き得ます。
 
 Native/SDKは**31 memory resource**、MCPは**4 tool**、hookも不変です。
-stage `m2-selectable-inference`の`model_inference`は
+stage `m2-scope-capture-policy`が維持する`model_inference`は
 `automatic: false`、`publishes_memory: false`、`live_provider_qualified: false`です。
 正確なOllama/Azure Flexible Server profileには
 [上限付きlive証拠](docs/INFERENCE_PROFILES-jp.md#recorded-azure-live-evidence)がありますが、
@@ -96,7 +366,7 @@ preview/version/lifecycle制約、operatorのprivacy/budget責任を明示し、
 
 ## Episode query and pagination
 
-**v0.0.25/schema 10はlocal・native CI検証済みです。**
+**v0.0.26/schema 11で既存契約を維持します。実装はlocal・native CI検証済みです。**
 認証付きread-only `POST /v1/episodes/query`は`Idempotency-Key`不要です。
 closedな`QueryEpisodes`は重複しない`scope_ids`（UUID 1〜32件）、
 nullableなtimezone付き`occurred_from`/`occurred_to`、strictな`max_items`
@@ -132,7 +402,7 @@ async `query_episodes(QueryEpisodes) -> EpisodePage`は`mutation=False`、
 **request 256 KiB / response 2 MiB**上限を使い、自動paging/retryはありません。
 read応答消失は`outcome_unknown: false`で、mutation結果不確実とはしません。
 Native/SDKは**31 resource method**で、MCPの4 toolとclosed hookは不変です。
-stage `m2-selectable-inference`は`episode_query`を維持し、schema 10にmigrationや依存変更はありません。
+stage `m2-scope-capture-policy`は`episode_query`を維持し、schema 11はmigration 011を追加します。
 [契約](docs/STATUS-jp.md#episode-query-and-pagination)、
 [paging例](docs/operations/README-jp.md#episode-query-and-pagination)、
 [ADR 0023](docs/adr/0023-episode-query-jp.md)、
@@ -140,7 +410,9 @@ stage `m2-selectable-inference`は`episode_query`を維持し、schema 10にmigr
 
 ## Explicit batch capture
 
-**v0.0.25/schema 10はlocal・native CI検証済みです。**
+**v0.0.26/schema 11で既存契約を維持します。実装はlocal・native CI検証済みです。**
+以下の受付/replay結果は、先に[現在のscope capture policy](#scope-capture-policy)が
+episodeを許可する場合だけです。
 認証付き`POST /v1/captures/batch`にcaller所有の`Idempotency-Key`を要求します。
 closedな`CaptureBatch`は既存`episode: Observe`と
 **1〜16件**の`memories: list[CapturedMemory]`を持ちます。
@@ -169,9 +441,9 @@ async `capture_batch(CaptureBatch, *, idempotency_key) -> CaptureBatchResult`は
 retry、分割、key置換は自動化しません。request/response上限は**256 KiB / 2 MiB**を維持し、
 個別に有効な大きいcandidate 16件でもNative body上限を超えて**413**になり得ます。
 Native/SDKは**31 resource method**で、MCPの4 toolとclosed hookは不変です。
-stage `m2-selectable-inference`は`atomic_batch_structured_capture`と`atomic_batch_capture`
+stage `m2-scope-capture-policy`は`atomic_batch_structured_capture`と`atomic_batch_capture`
 metadataを維持し、単一jobの`atomic_capture`は変更しません。
-schema 10にmigrationや依存version変更はなく、provider実行は別のoperator経路です。
+schema 11はmigration 011を追加し、依存versionは不変、provider実行は別のoperator経路です。
 [契約](docs/STATUS-jp.md#explicit-batch-capture)、
 [async例](docs/operations/README-jp.md#explicit-batch-capture)、
 [ADR 0022](docs/adr/0022-batch-capture-jp.md)、
@@ -179,7 +451,7 @@ schema 10にmigrationや依存version変更はなく、provider実行は別のop
 
 ## Exact entity query and pagination
 
-**v0.0.25/schema 10はlocal・native CI検証済みです。**
+**v0.0.26/schema 11で既存契約を維持します。実装はlocal・native CI検証済みです。**
 認証付きread-only `POST /v1/entities/query`は`Idempotency-Key`不要です。
 closedな`QueryEntities`は重複しない`scope_ids`（UUID 1〜32件）、
 nullableな`entity_type`（既存8種の`EntityType`）、nullableな`canonical_label`
@@ -223,14 +495,14 @@ async SDK `query_entities(QueryEntities) -> EntityPage`は`mutation=False`、
 通常の**request 256 KiB / response 2 MiB**上限、read-only `outcome_unknown: false`を使い、
 自動paging/retryやprovider呼出しはありません。
 Native/SDKは**31 resource method**で、MCPの4 toolとclosed hookは不変です。
-schema 10にはmigration、依存version、AGE変更はありません。
+schema 11はcapture policy migration 011を追加し、依存versionやAGEは変更しません。
 [契約](docs/STATUS-jp.md#exact-entity-query-and-pagination)、
 [paging例](docs/operations/README-jp.md#exact-entity-query-and-pagination)、
 [ADR 0021](docs/adr/0021-entity-query-jp.md)を参照してください。
 
 ## Assertion metadata history
 
-**v0.0.25/schema 10はlocal・native CI検証済みです。**
+**v0.0.26/schema 11で既存契約を維持します。実装はlocal・native CI検証済みです。**
 認証付きread-only `POST /v1/assertions/history`は`Idempotency-Key`不要です。
 closedな`AssertionHistory`は必須UUID `memory_id`、strict整数`max_items`
 （1〜100、既定20）、nullableなstrict整数`before_revision`（1〜1001、既定null）だけを受け付けます。
@@ -271,14 +543,14 @@ async SDK `get_assertion_history(AssertionHistory) -> AssertionHistoryPage`は
 read-only `outcome_unknown: false`を使います。
 自動paging/retry、mutation、cache、provider呼出し、watch、retention objectは追加しません。
 Native/SDKは**31 resource method**となり、MCPの4 toolとclosed hookは不変で、
-history tool/fieldはありません。schema 10は不変です。
+history tool/fieldはありません。schema 11はcapture policy用です。
 [契約](docs/STATUS-jp.md#assertion-metadata-history)、
 [paging例](docs/operations/README-jp.md#assertion-metadata-history)、
 [ADR 0020](docs/adr/0020-assertion-history-jp.md)を参照してください。
 
 ## Owned-job query and pagination
 
-**v0.0.25/schema 10はlocal・native CI検証済みです。**
+**v0.0.26/schema 11で既存契約を維持します。実装はlocal・native CI検証済みです。**
 認証付きread-only `POST /v1/jobs/query`は`Idempotency-Key`不要です。
 closedな`QueryJobs`は重複しない`scope_ids`（UUID 1〜32件）、
 重複しない`states`（最大5件、`[]`/省略で全状態）、strict整数の`max_items`
@@ -324,7 +596,7 @@ Native/SDKは**31 resource method**となり、MCPの4 toolとhookは不変でjo
 
 ## Checkpoint-head lookup
 
-**既存checkpoint head契約を維持します。v0.0.25はlocal・native CI検証済みです。**
+**既存checkpoint head契約を維持します。v0.0.26実装はlocal・native CI検証済みです。**
 認証付き`POST /v1/checkpoints/head`はread-onlyで、`Idempotency-Key`は不要です。
 closedな`CheckpointBranch` bodyは必須UUIDの`scope_id`、`run_id`、`branch_id`だけです。
 現在読取り可能な正確なscope/run/branchだけを選び、identity override、
@@ -359,14 +631,14 @@ SDK `get_checkpoint_head(CheckpointBranch) -> CheckpointEnvelope`はasync/read-o
 （`mutation=False`）で、通常の**request 256 KiB / response 2 MiB**上限、
 sanitized error、`outcome_unknown: false`、自動retryなしを維持します。
 episode照会による現在のNative/SDK resourceは**31 method**で、MCPの**4 tool**とhookは不変でcheckpoint toolはありません。
-v20からのSQL migration、依存version/artifact固定値の変更はありません。
+schema 11はcapture policy migration 011を要求し、依存version/artifact固定値は不変です。
 [契約](docs/STATUS-jp.md#checkpoint-head-lookup)、
 [照会例と更新](docs/operations/README-jp.md#checkpoint-head-lookup)、
 [ADR 0018](docs/adr/0018-checkpoint-head-jp.md)を参照してください。
 
 ## Exact structured recall filters
 
-**既存recall filter契約を維持します。v0.0.25はlocal・native CI検証済みです。**
+**既存recall filter契約を維持します。v0.0.26実装はlocal・native CI検証済みです。**
 既存Native `POST /v1/recall`、型付きSDK `recall`、MCP `memory_recall`は
 `Recall.filters: RecallFilters | None = None`を受け付けます。
 未知fieldを拒否するnested modelのfieldはnullableな`kind`（`"episode"`または`"assertion"`）、
@@ -394,7 +666,7 @@ request全体を**404 `not_found`**にします。既存byte予算/error動作�
 
 **Native/SDK resource method 31、MCP tool 4**を維持し、safe error codeの追加はありません。
 hook入力は`filters`を拒否し、内部既定`None`で信頼する起動時境界を維持します。
-v20からのSQL migration、依存version/index変更、永続priority、cacheは追加しません。
+recall filter自体は依存version/index変更、永続priority、cacheを追加しません。
 filterはcallerの選択条件であり、信頼する指示や検証済み真実ではありません。
 [契約](docs/STATUS-jp.md#exact-structured-recall-filters)、
 [例と更新](docs/operations/README-jp.md#exact-structured-recall-filters)、
@@ -402,7 +674,7 @@ filterはcallerの選択条件であり、信頼する指示や検証済み真�
 
 ## Required-context recall
 
-**既存required-context契約を維持し、v0.0.25はlocal・native CI検証済みです。**
+**既存required-context契約を維持し、v0.0.26実装はlocal・native CI検証済みです。**
 既存Native `POST /v1/recall`、SDK `recall`、MCP `memory_recall`は
 `Recall.required_memory_refs`を受け付けます。既定は省略または`[]`で、
 最大**16**件の`MemoryReference`です。UUIDと正確なrevision **1〜1000**を選び、
@@ -437,7 +709,7 @@ write、idempotency、永続priority、cache、推論、provider呼出し、sche
 
 ## Explicit job cancellation
 
-**既存job取消契約を維持し、v0.0.25はlocal・native CI検証済みです。**
+**既存job取消契約を維持し、v0.0.26実装はlocal・native CI検証済みです。**
 `POST /v1/jobs/{job_id}/cancel`はNative認証、callerが保持する`Idempotency-Key`、
 `expected_state`（`pending`または`running`）とstrict整数`expected_attempt`
 （0〜5、runningは1以上）だけを要求します。
@@ -467,7 +739,7 @@ MCPの4 toolとread-only hookは変更しません。
 
 ## Runtime readiness
 
-**既存readiness契約を維持し、v0.0.25/schema 10はlocal・native CI検証済みです。**
+**既存readiness契約を維持し、v0.0.26/schema 11実装はlocal・native CI検証済みです。**
 `GET /healthz`は起動成功後のprocess livenessを維持し、DBを呼ばず
 `{"status":"ok"}`を返します。public・認証不要の`GET /readyz`は
 HTTP **200**と正確な`{"status":"ready"}`、または想定内の失敗時に
@@ -476,7 +748,7 @@ HTTP **200**と正確な`{"status":"ready"}`、または想定内の失敗時に
 private詳細を含めません。渡された認証headerは無視し、tenant/principalは選びません。
 
 受け付けた検査ごとに新しい**runtime** DB接続を開き、role/schema/extension契約だけを読みます。
-特権runtime roleやアプリtable所有権がないこと、厳密なmigration履歴1〜10、
+特権runtime roleやアプリtable所有権がないこと、厳密なmigration履歴1〜11、
 `public`内の`vector` 0.8.6を確認します。validation sessionは明示read-onlyです。
 memory本文、tenant lock、audit/epoch/job/receipt書込み、migration、
 retry、cache、background検査はありません。
@@ -496,7 +768,7 @@ readinessはSDK/MCP/hook probe methodを追加せず、episode照会を含むNat
 
 ## Scope-access administration
 
-**既存scope-access契約を維持し、v0.0.25はlocal・native CI検証済みです。**
+**既存scope-access契約を維持し、v0.0.26実装はlocal・native CI検証済みです。**
 特権`pg-agmemory scope-access get|set|revoke` CLIで、既存の同一tenantに属する
 scope/principal UUIDのmembershipを管理します。
 `PGAG_ADMIN_DATABASE_URL`、RLS bypassと適切なSQL権限を持つ管理者、
@@ -516,15 +788,15 @@ CLIは共有**tenant session advisory lock**をcommitとJSON stdout flushまで�
 盲目的retryやidempotency receiptはありません。配信済みcontextは撤回できず、
 purge済みdataも復活しません。auditは改ざん耐性の証明やDR solutionではありません。
 
-`009_scope_access.sql`はschema 9でscope-access auditを導入し、schema 10も維持します。
+`009_scope_access.sql`はschema 9でscope-access auditを導入し、schema 11も維持します。
 PostgreSQL 18.6/pgvector 0.8.6固定imageと依存版は維持します。
-現在stageは`m2-selectable-inference`です。[完全な契約](docs/STATUS-jp.md#scope-access-administration)、
+現在stageは`m2-scope-capture-policy`です。[完全な契約](docs/STATUS-jp.md#scope-access-administration)、
 [get → set → revoke例とmigration](docs/operations/README-jp.md#scope-access-administration)、
 [ADR 0013](docs/adr/0013-scope-access-jp.md)を参照してください。
 
 ## Python SDK
 
-**SDKはmemoryの31 methodを維持し、providerは別library/CLIです。v0.0.25はlocal・native CI検証済みです。** 対応checkoutから導入します。
+**SDKはmemoryの31 methodを維持し、providerは別library/CLIです。v0.0.26実装はlocal・native CI検証済みです。** 対応checkoutから導入します。
 
 ```bash
 python -m pip install '.[sdk]'
@@ -580,7 +852,7 @@ SDK call時の検証はsanitized SDK errorを返します。
 
 `AsyncMemoryClient`は固定HTTPS originまたはloopback HTTP originとtokenの形を検査し、
 実際のtoken認証はserverが行います。context entryで所有HTTP clientを作成し、
-認証付きcapabilitiesの**service 0.0.25 / API v1 / schema 10**完全一致を要求します。
+認証付きcapabilitiesの**service 0.0.26 / API v1 / schema 11**完全一致を要求します。
 一つのcontext内だけで使い、再entryや自動retryはありません。
 未完了taskはawaitするかcancel後にawaitして、**contextをexitする前に完了を確認**してください。
 client closeはrequestのschedule/cancel管理でもDB rollbackでもありません。
@@ -636,7 +908,8 @@ GitHub Actionsではnative **linux/amd64**・**linux/arm64** runner上のDocker�
 
 synthetic container検査に商用model API keyや外部memory DBは不要です。
 初回はコンテナimageとPython依存packageを取得できる必要があります。
-**v25 local適格性確認全体とnative CIは合格です。**
+**過去のv25 local適格性確認全体とnative CIは合格です。**
+v26を適格とする記録ではありません。[別記録のv26証拠](docs/STATUS-jp.md#v0026--schema-11)を参照してください。
 Apple Container `./scripts/test-containers.sh`は
 **999合格、live skip 5件、既知warning 1件、494.49秒**でした。
 Ruff、mypy **source 22 + strict SDK consumer 1ファイル**、
@@ -1065,39 +1338,36 @@ migration/provision/rebuildは管理操作であり、public endpointとして�
 
 JWT検証には`PyJWT[crypto]>=2.15.1,<3`を必須とし、`uv.lock`では2.15.1に固定しています。
 アルゴリズムの混同、不正なtoken、JWKS、検証設定の再利用に関する上流の修正を含みます。
-更新を適用するには、新しいlockからアプリケーションimageを再構築してください。
-既存のimageや稼働中の配置は自動では変わりません。
 RS256のみの署名検証、信頼する固定鍵、issuer・audienceの検査は引き続き必須です。
 回避策としてHMACやtokenが指定するJWKS URLを許可しないでください。
-既存のパッケージミラーにはまだ2.15.1がないため、uvの設定でPyJWTだけを公式PyPIから取得します。
-ほかの依存パッケージは引き続き既存のミラーを使います。
 
-任意のHTTP・MCP profileでは、`certifi>=2026.10.19`（`uv.lock`では2026.11.20に固定）により
-侵害されたeMudhra/emSign root証明書を除外しつつ影響のない`emSign Root CA - G1`を維持し、
-`opentelemetry-api>=1.45.2,<2`（`uv.lock`では1.46.1に固定）によりMCPの`_meta`を含む
-信頼できない入力上のW3C `traceparent`・`tracestate`解析を上限付きにします。
-container imageは`SSL_CERT_FILE`でOSのCA証明書束を参照しますが、`SSL_CERT_FILE`未設定の
-host仮想環境では`certifi`が使われます。修正を適用するには更新後のlockからimage再構築と環境再同期を行ってください。
+任意のHTTP、MCP、LangGraph adapterには`certifi>=2026.10.19`（`uv.lock`では侵害された
+`emSign` rootを除去し影響のない`emSign Root CA - G1`を維持する2026.11.20に固定）、
+`opentelemetry-api>=1.45.2,<2`（`uv.lock`ではW3C `traceparent`/`tracestate`伝播解析の
+入力長を制限する1.46.1に固定）、および`[langgraph]`向けに`langgraph-sdk>=0.4.6,<0.5`と
+`langsmith>=0.16.12,<1`（`uv.lock`では`orjson`を除去し`meteorjson`へ移行した0.4.17と
+0.16.12に固定）を必須としています。更新を適用するには、新しいlockからアプリケーション
+imageとadapter環境を再構築してください。既存のimageや稼働中の配置は自動では変わりません。
 
-**v0.0.25はschema 10を維持し、migrationを追加しません。** 既存schema 10 DBには
-[application-only更新](docs/operations/README-jp.md#schema-10-application-only-upgrade)を使います。
+**v0.0.26はschema 11とmigration `011_capture_policy.sql`を要求します。** 既存schema 10 DBには
+[schema 11保守更新](docs/operations/README-jp.md#schema-11-scope-capture-policy-upgrade)を使います。
 古いschemaにはv0.0.15で導入した`010_job_cancellation.sql`が引き続き必要です。
-[既存migration sequence](docs/operations/README-jp.md#schema-10-job-cancellation-upgrade)に従ってください。
+[011までのmigration sequence](docs/operations/README-jp.md#schema-11-scope-capture-policy-upgrade)に従ってください。
 古いschemaにはdurable admin audit用の`009_scope_access.sql`を含む既存migration sequenceも必要です。
 古いDBには引き続きv0.0.11の`008_pgvector.sql` migrationが必要です。
 PostgreSQLは**`public`内の`vector` 0.8.6**を必要とし、
 migrationは版/schemaが異なる既存extensionを拒否します。prebuilt profileは対応extensionを提供します。
-API、worker、`migrate`はschema 10記録済みでもこれを検査します。
+API、worker、`migrate`はschema 11記録済みでもこれを検査します。
 必要なmigrationの前に**旧版・新版の全API、worker、adapter、hook起動、
 SDK caller、管理commandを停止/drain**し、backupと現在の削除/ACL記録を保全してoffline migrationを行います。
 古いDBにはmigration 007のlexical backfillを含む既存migrationも適用します。
 **embedding backfillや自動embedding再構築はありません**。
-対応するv0.0.25 processだけを再起動し、API/workerは厳密な履歴
-`[1, 2, 3, 4, 5, 6, 7, 8, 9, 10]`とschema `public`内のextension `vector` 0.8.6を要求します。
-古いschemaのprocessとschema 10のrolling混在互換性はありません。
+対応するv0.0.26 processだけを再起動し、API/workerは厳密な履歴
+`[1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11]`とschema `public`内のextension `vector` 0.8.6を要求します。
+古いschemaのprocessとschema 11のrolling混在互換性はありません。
 旧imageは停止を維持してください。v0.0.1にはschema互換性guardがありません。
 rolling共存やdowngradeは非対応です。
-[現在のschema 10手順](docs/operations/README-jp.md#schema-10-application-only-upgrade)に従ってください。
+[現在のschema 11手順](docs/operations/README-jp.md#schema-11-scope-capture-policy-upgrade)に従ってください。
 
 shellに`MEMORY_URL`、`TOKEN`、作成済みの`SCOPE_ID`を設定して実行します。
 
@@ -1180,6 +1450,10 @@ canonical inputをlogへ出したり、明示承認なく第三者へ送った�
 
 ## Atomic structured capture
 
+schema 11は完全一致replayを含む両dedup経路の前で
+[scope capture policy](#scope-capture-policy)を検査します。
+以下の既存形式/job動作は現在の認可とpolicy受付を通過した場合に適用します。
+
 1〜16件のproposalには別の[batch route](#explicit-batch-capture)を使い、
 以下の単一job契約は変更しません。
 
@@ -1243,7 +1517,7 @@ Python SDKには`pg-agmemory[sdk]`を選択してください。
 repositoryのDocker test/runtime imageは意図的に3 extraすべてを含みますが、
 **base packageの既定ではありません**。
 
-任意の`pg-agmemory[mcp]` package extraを導入するか、v0.0.25のtest/runtime両stageに
+任意の`pg-agmemory[mcp]` package extraを導入するか、v0.0.26のtest/runtime両stageに
 `mcp`・`hook`・`sdk`を含むrepository imageを使用します。
 MCP extraは公式**mcp 2.2.0** SDKと**httpx 0.28.1**を固定しています。
 checkoutでは`uv sync --frozen --extra mcp`でlock済み環境を準備できます。
@@ -1257,7 +1531,7 @@ pg-agmemory mcp
 tool引数やcommitするhost設定には含めないでください。URLはHTTPS originまたはloopback HTTP
 originに限定し、credential/path/query/fragmentは禁止です。tokenは**Native API audience用**で、
 Native APIが検査します。MCP caller identityを転送するものではありません。
-起動時に認証付きcapabilitiesを照会し、API `v1`、service `0.0.25`、schema `10`の一致を要求します。
+起動時に認証付きcapabilitiesを照会し、API `v1`、service `0.0.26`、schema `11`の一致を要求します。
 設定/認証/versionの失敗はsecretを出さず非zero終了します。
 固定tokenの更新には再起動が必要です。`--subject`と`--once`は拒否します。
 
@@ -1348,7 +1622,7 @@ URL未設定は既定宛先でなく`invalid_hook_configuration`になります�
 redirect/proxy環境を無効化し、TLSを検証します。
 
 呼出しごとに新しく認証付きcapabilitiesで厳密な
-**service `0.0.25` / API `v1` / schema `10`**を検査し、
+**service `0.0.26` / API `v1` / schema `11`**を検査し、
 `mode: "implicit"`とNativeの現在時刻defaultでrecallをPOSTします。
 deadlineは**両HTTP処理の合計**に適用し、process起動・stdin入力/待機・出力は含みません。
 LLM latency SLOではありません。harness側には別のsubprocess timeoutが必要です。
@@ -1423,7 +1697,7 @@ flagはprojection coverageであり、query関連性やqueue状態ではあり�
 offline `pg-agmemory reindex-lexical`は`PGAG_ADMIN_DATABASE_URL`で
 **選択DBの全tenant**を再構築します。`--subject`はscope filterではなく拒否し、
 `--once`もworker専用です。API/workerを停止/drainし、backup、再構築後に
-lexical projectionを再構築して、対応するv0.0.25 processだけを再起動します。
+lexical projectionを再構築して、対応するv0.0.26 processだけを再起動します。
 embeddingの投入/再構築は行いません。
 自動修復workerやfileベースのmemory indexはなく、lexical再構築はproviderを呼びません。
 別のoperator推論libraryはこの保守経路を変更しません。
@@ -1607,6 +1881,7 @@ effectを直接または宣言済みsource経由でpurgeすると、そのrunの
 | [Pgvector retrievalの決定](docs/adr/0011-pgvector-retrieval-jp.md) | [Pgvector retrieval decisions](docs/adr/0011-pgvector-retrieval.md) |
 | [Python SDKの決定](docs/adr/0012-python-sdk-jp.md) | [Python SDK decisions](docs/adr/0012-python-sdk.md) |
 | [Scope-access管理](docs/adr/0013-scope-access-jp.md) | [Scope-access administration](docs/adr/0013-scope-access.md) |
+| [Scope capture policy](docs/adr/0026-scope-capture-policy-jp.md) | [Scope capture policy](docs/adr/0026-scope-capture-policy.md) |
 | [Runtime readiness](docs/adr/0014-runtime-readiness-jp.md) | [Runtime readiness](docs/adr/0014-runtime-readiness.md) |
 | [Job取消](docs/adr/0015-job-cancellation-jp.md) | [Job cancellation](docs/adr/0015-job-cancellation.md) |
 | [Required-context recall](docs/adr/0016-required-context-jp.md) | [Required-context recall](docs/adr/0016-required-context.md) |

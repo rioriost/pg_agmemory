@@ -2,14 +2,1100 @@
 
 [日本語](STATUS-jp.md) | [Project README](../README.md) | [Implementation plan](PG_AGMEMORY_IMPLEMENTATION_PLAN.md)
 
-**Current bounded milestone: v0.0.25/schema 10 CA-image fix and exact-profile live evidence.
-Full local qualification passed; exact-SHA native CI passed.
-Verified v0.0.24 and earlier results remain historical evidence, not v0.0.25 qualification.
+## M4 integration pilot: v0.3.1
+
+**Schema-preserving dependency-security maintenance release:** service
+**0.3.1 / API v1 / schema 21**, stage `m4-integration-pilot`.
+`v0.3.1` updates locked Python dependencies for upstream security advisories
+without changing database schema 21, SQL queries, patched Apache AGE `72707aa`,
+or runtime business logic:
+- `PyJWT[crypto]>=2.15.1,<3` (`uv.lock` `2.15.1`) for JWT algorithm-confusion,
+  malformed-token, JWKS and options-reuse advisories, with offline parser and
+  Native RS256 boundary regression coverage (`tests/test_jwt_security.py`).
+- `certifi>=2026.10.19` (`uv.lock` `2026.11.20`) removing distrusted `emSign`
+  root certificates while retaining unaffected `emSign Root CA - G1`, and
+  `opentelemetry-api>=1.45.2,<2` (`uv.lock` `1.46.1`) bounding W3C
+  `traceparent`/`tracestate` header parsing (`tests/test_dependency_security.py`).
+- Optional `[langgraph]` floors `langgraph-sdk>=0.4.6,<0.5` (`uv.lock` `0.4.17`)
+  and `langsmith>=0.16.12,<1` (`uv.lock` `0.16.12`), migrating JSON
+  serialization to `meteorjson` (`3.13.0`) and removing `orjson`.
+
+Frozen **`b2fa023f60ae25c5ee0986c2ccf1805c9e79897a`**
+[run49492460727](https://github.com/rioriost/pg_agmemory/actions/runs/49492460727)
+passed all four native jobs. Core amd64/arm64 each passed **3,178 cases /
+116 optional skips**, packaged integration smokes, actual isolated recovery and
+84 profile checks; patched AGE amd64/arm64 each passed **84 profile cases and
+214 enabled cases**, original traversal checks, real HTTP and canonical-only
+restore/rebuild. Zero PyPI security advisories remain across all 74 locked
+packages. The publication handoff changes documentation only; runtime source,
+dependency lock, build scripts, tests, examples and workflows match that
+qualified checkpoint.
+
+`examples/graph-resource-profile.json` advances its versioned profile identity
+to `M4-bounded-native-graph-v4.1` (`service_version` `0.3.1`, digest
+`f6385353f5364cc3db6a2d2a688f0356533e077de9e999271d364535bd86fa16`), while
+retaining `examples/graph-resource-profile-m4-v4.json` (`cba4b77ce48090e5e675406fd3a26d6d1f4be1a8efbaa7837f4a1cd76f0aff55`)
+unchanged. No new shared-host graph-resource benchmark run is claimed for
+`v0.3.1`; bounded native graph timing evidence remains anchored to the
+`v0.3.0` (`a869629`) `v4` measurement below. Existing deployments must rebuild
+application images and optional adapter environments from tag `v0.3.1` to pick
+up the updated dependency lock.
+
+## M4 integration pilot: v0.3.0
+
+**M4 is complete within the original explicit-retention integration-pilot
+scope:** service **0.3.0 / API v1 / schema 21**, stage `m4-integration-pilot`.
+Version promotion adds no schema or locked dependency changes.
+Frozen **`a86962994249bfd3678405bc7f8f7aa682540160`**
+[run35848700066](https://github.com/rioriost/pg_agmemory/actions/runs/35848700066)
+passed all four native jobs. Core amd64/arm64 each passed **3,159 cases /
+116 optional skips**, packaged integration smokes and actual isolated recovery;
+patched AGE each passed 84 profile cases and 214 enabled cases, original
+traversal checks, real HTTP and canonical-only restore/rebuild.
+The publication handoff changes documentation only; runtime source, dependency
+lock, build scripts, tests, examples and workflows match that qualified checkpoint.
+
+Its fresh exact-commit v4 graph run passes all six strata: **396 samples,
+36 semantic probes, zero errors**, with AGE p95 **111.21–941.50 ms**, below the
+unchanged strict **1,500 ms** target; SQL p95 is **30.11–85.65 ms**.
+Recipe digest:
+`cba4b77ce48090e5e675406fd3a26d6d1f4be1a8efbaa7837f4a1cd76f0aff55`.
+Raw result SHA-256:
+`2a4e96ca8dd9fc46717862bf7371a54051509b04b5ec9f70a03a78022c0886fb`.
+These are warm quiescent service calls with DB 6 CPU/24 GiB and application
+2 CPU/8 GiB, plus one separately recorded overhead CPU per VM, on a shared host.
+These are not HTTP, cold, concurrent or general capacity
+qualification. No planner/JIT/timeout setting or threshold was relaxed.
+
+Two earlier exact runs on `dfe5d47` failed the chain-medium administrative
+artifact-export setup and therefore remain **unqualified**, despite passing
+other strata. Standalone diagnostics did not reproduce their cause. The final
+checkpoint adds only allowlisted administrative error reporting and tests,
+not a speculative runtime fix; the failure evidence is retained. The successful
+fresh run is not a claim of a startup reliability SLO or a relabeling of those
+earlier results.
+
+The final feature increment adds administrator-planned snapshot discovery and
+Native provenance purge. All registered readers must first be terminal-deleted,
+and every dedicated scope must have capture disabled. Discovery verifies actual
+scope/source/time/content identity for every episode, refuses mixed scopes and
+oversized inventories, and requires exact plan/epoch equality. Deletion executes
+as the actual non-owner `pgag_runtime` maintenance identity, not with an
+administrator RLS bypass. Its receipt is replayable, capture stays disabled,
+and backup retention remains operator-owned.
+
+Local Linux arm64 passes **922 combined cases**, including four composed
+real-HTTP integration scenarios connecting snapshots, signed notices, compiled
+LangGraph, checkpoint/effect reconciliation, task isolation, partial capture
+outcomes and source purge. Source-purge cases exercise 100/101/107 roots/bindings,
+32/33 scopes, role/permission boundaries, stale plans, rollback, uncertain
+commit and response barriers. Ruff, 50-source/three-usage strict typing and
+all isolated package profiles pass without adding SDK dependencies to core.
+The [original M4 acceptance inventory](PG_AGMEMORY_IMPLEMENTATION_PLAN.md#m4-explicit-retention-pilot-acceptance)
+separates this explicit-retention pilot from optional postgresem deployment and
+automatic shared-business retention. Real source-specific production transport,
+outbox operation, HA/PITR/RPO/RTO and backup-retention enforcement are not
+claimed. The trusted publishing harness and lease-bound reader are distinct;
+single-scope checkpoints and operator-owned source authorization remain explicit.
+M5 is the next production-candidate phase, not an unfinished M4 release gate.
+
+## Previous M4 increment: signed source-notice ingress
+
+The current increment adds a local `source-notice apply` receiver for bounded
+RS256 deliveries. One trusted profile pins the signer/public key, exact
+issuer/audience/subject and existing source/reader mapping. Closed signed
+headers/claims and a maximum 300-second envelope lifetime are verified before
+database access; existing source-access transactions enforce original lease
+expiry, sequence, replay and terminal deletion semantics. The result separates
+verified notification signatures from independently verified upstream
+authorization, which remains false. There is no remote key fetch, public
+webhook, implicit binding, new ledger/migration/dependency or automatic retry.
+See the [signed delivery contract](operations/README.md#signed-source-notice-receiver).
+The real source connector, reliable delivery and complete source-to-memory
+deletion mapping remain open; automatic shared-business retention stays off.
+
+Local Linux arm64 passes **621 combined signed-notice/source/dataset/scope/
+readiness/snapshot/recovery cases**, including 272 signed-notice cases.
+Original-byte signatures exercise duplicate JSON keys, wrong keys/algorithms,
+identity and claim restrictions, exact token/file/time bounds, and rejection
+before database/network access. Database/real-HTTP cases preserve replay,
+lease expiry, gap/deletion denial, response barriers and uncertain-commit
+classification. Ruff, strict typing for 48 source files and three usage
+contracts pass. All five isolated package profiles verify an actual signature
+using an ephemeral in-memory RSA key; core needs neither SDK nor HTTPX.
+These are bounded local results, not real upstream delivery or full M4
+qualification. Service/API/schema remain 0.3.0.dev1/v1/21.
+
+Frozen **`7ba2bc716b034731919efaf7e8f7a9f02be789fc`**
+[run35837311344](https://github.com/rioriost/pg_agmemory/actions/runs/35837311344)
+passed all four native jobs: core amd64/arm64 each passed **3,020 cases /
+116 optional skips**, packaged smokes and ordinary recovery; patched AGE each
+passed 84 profile cases and 214 enabled cases, real HTTP and canonical-only
+recovery. This qualifies the signed-notice checkpoint, not the newer purge
+and composed pilot increment.
+
+## Previous M4 increment: dataset and source-access coordination
+
+The schema-preserving dataset increment adds administrator-only
+`source-dataset get/revoke`: discover at most 100 registered readers and revoke
+their memberships atomically using both tenant-epoch and exact target-set CAS.
+Empty/oversized matches are explicit errors; no target list is silently
+truncated. It leaves source notification cursors/history and unrelated grants
+unchanged. It is not a durable dataset block, source authentication or payload
+purge: later valid source allows and new bindings remain possible.
+See [registered reader operations](operations/README.md#registered-dataset-readers).
+
+Local Linux arm64 passes **349 dataset/source/scope/recovery/readiness/snapshot
+cases**, including 92 new dataset cases. The bound is exercised with 100, 101 and
+107 actual bindings, checking that discovery fetches at most 101 rows and never
+applies a partial oversized batch. Coverage includes same-epoch target drift,
+transaction/epoch-exhaustion rollback, concurrent mutation and response barriers,
+uncertain commit, real HTTP denial, unchanged-source signed recovery, exact
+notice replay and explicit later reopening. Ruff, strict source/usage typing and
+isolated core/hook/sdk/providers/LangGraph installs pass; the core administrator
+command needs no SDK. These results do not claim full M4 or upstream integration
+acceptance. Service/API/schema remain 0.3.0.dev1/v1/21.
+
+Frozen **`20ce3cae7ac01ca365e70c9bae4deb3a93917f41`**
+[run35820790247](https://github.com/rioriost/pg_agmemory/actions/runs/35820790247)
+subsequently passed all four native jobs: core amd64/arm64 each passed
+**2,748 cases / 116 optional skips**, packaged smokes and ordinary recovery;
+patched AGE each passed 84 profile cases and 214 enabled cases, real HTTP and
+canonical-only recovery. This qualifies the dataset checkpoint, not the newer
+signed-notice receiver.
+
+Current development is **0.3.0.dev1 / API v1 / schema 21**, stage
+`m4-integration-pilot`, not a v0.3 release. A private administrator-managed
+binding and notification ledger now coordinate one source reader's access:
+read-only leases are limited to 300 seconds from the asserted verification time,
+exact duplicate notices do not renew grants, sequence gaps/invalid leases deny
+access atomically, and source deletion is terminal for the binding.
+Membership, access audit and notification state/history share one transaction.
+Ordinary `scope-access set` cannot bypass a bound target; emergency revoke and
+unrelated scopes remain supported.
+
+The [coordinator contract](operations/README.md#m4-durable-source-access-coordinator)
+requires trusted upstream authentication and stable target/sequence mapping.
+This is a local admin command, not a webhook or upstream signature verifier.
+It does not discover dataset-wide targets, physically purge on a notification,
+execute tools or enable automatic shared-business retention.
+Full M4 integration acceptance remains open.
+
+The upgrade requires migration 021 and matching components. Old graph-generation
+history remains readable but stale; rebuild schema-21 artifacts before opting
+into AGE. Source state and event tables are exact recovery fingerprints, not
+new mutable import surfaces: recovery refuses changed source authority since a
+backup. This bounded policy must not be described as arbitrary notification
+replay, automatic reactivation or general source-system disaster recovery.
+The published v0.2.0 tag and its schema-20 resource evidence remain unchanged.
+
+For the preceding per-reader coordinator increment, local Linux arm64 passes
+**940 focused coordinator/SDK/integration/recovery
+cases**, Ruff and strict source/usage typing. Separate core/hook/sdk/providers/
+LangGraph installations pass, including the administrator CLI without SDK
+dependencies. Actual ordinary backup/restore and canonical-only patched-AGE
+restore pass with schema 21. Patched AGE passes **214 enabled cases** and the
+real non-root HTTP smoke, including explicit stale schema-20 receipt refusal
+and schema-21 rebuild. Another **57 runner/recovery contracts** cover explicit
+runtime reuse and caller-owned image preservation. The local runtime used
+an independently staged build context with byte-identical package inputs after
+the local builder failed to transfer the allowlisted context; the default
+native-CI build path is unchanged. Source-history drift is rejected in both directions;
+unchanged source leases/cursors are preserved without grant refresh. These are
+bounded local results, not upstream authentication, a new resource timing
+qualification or complete dual-native M4 acceptance.
+
+The preceding coordinator checkpoint
+**`ab4de8889a26ed7bd89275c46d5b34f6362309d8`**
+[run35818645092](https://github.com/rioriost/pg_agmemory/actions/runs/35818645092)
+subsequently passed all four native jobs. Core amd64/arm64 each passed
+**2,655 cases / 116 optional skips**, packaged smokes and ordinary recovery;
+patched AGE each passed 84 profile cases and 214 enabled cases, real HTTP and
+canonical-only recovery. This qualifies that schema-21 coordinator checkpoint,
+not the newer dataset-administration increment above.
+
+## Previous M4 increment: explicit external-source snapshots
+
+The next bounded increment adds a Native SDK adapter for a versioned historical
+source-result envelope: source system/dataset/subject, semantic revision, query
+ID, observation time, ACL version and exact-text digest. Source-query success
+and Memory capture success/failure/unknown outcome are separate. There is no
+source query, automatic lease renewal, model call, migration or new dependency.
+Snapshots always require a fresh source query before use as current values.
+
+The deployment profile uses dedicated source scopes, existing expiring reader
+grants and explicit administrator revocation, plus Native provenance/forget for
+source deletion. These controls are server-enforced, not just adapter checks.
+Envelope metadata is caller-asserted, not a signed authorization receipt.
+See the [source contract](operations/README.md#m4-external-source-snapshot-pilot).
+Upstream authentication/notification coordination, dataset-wide deletion target
+discovery and automatic shared-business retention remain unqualified and off;
+this is not full M4 completion or a postgresem connector.
+
+Local Linux arm64 passes **290 combined source/scope-access/SDK/LangGraph
+cases**, Ruff and strict source/usage typing. The six source integrations include
+real HTTP capture and a simulated lost post-commit response with explicit stable
+retry, configured lease expiry, administrator CAS revocation/renewal, independent
+task-memory access, and original/derived/checkpoint purge. Tests preserve
+tombstone identities and distinguish invalidated checkpoint heads from hidden
+objects; neither old nor new idempotency keys resurrect the purged source event.
+Separate core/hook/sdk/providers/LangGraph installation checks pass without a new
+dependency. These are focused local results, not upstream connector or full
+native distribution qualification of this newer increment.
+
+Frozen **`e7e644f9175b209124bff09d74319f838729191d`**
+[run35816137319](https://github.com/rioriost/pg_agmemory/actions/runs/35816137319)
+subsequently passed all four native jobs: core amd64/arm64 each passed
+**2,483 cases / 113 optional skips**, packaged smokes and isolated recovery;
+patched AGE each passed 84 profile cases and 207 enabled cases, plus traversal
+checks and canonical-only recovery. This qualifies the schema-20 snapshot
+increment, not the newer schema-21 coordinator.
+
+## Previous M4 increment: explicit LangGraph pilot
+
+The first integration increment is an optional LangGraph 1.2.11 safe-boundary
+bridge over the Native SDK. One trusted scope/run/branch, explicit admitted
+capture, bounded recall, caller-owned planning and typed checkpoint publication
+remain separate from model judgment. Restore returns the complete current
+effect/reconciliation envelope and never executes a node, tool or approval.
+It is not a general LangGraph checkpoint saver or scheduler-resume mechanism.
+The [operations contract](operations/README.md#m4-langgraph-safe-boundary-pilot)
+records partial outcomes, identity, source freshness and retry limits.
+
+The extra is absent from the ordinary service runtime. Existing locked packages,
+API v1/schema 20 and M3 release semantics are unchanged. The development package
+at that checkpoint identified as 0.2.0; that increment was not a new release or complete
+M4 qualification. External-source connectors/freshness propagation and further
+integration acceptance remain open. The v0.2.0 tag at `82149e5` is unchanged;
+both publication workflows 35810379994 and 35810381591 passed all four native
+core/AGE jobs.
+
+Local Linux arm64 qualification of this increment passes **215 combined
+SDK/pilot cases**, including a real HTTP graph/checkpoint/unknown-effect restore,
+source-purge denial, revoked membership, reference-union limits and failure
+propagation. Ruff and strict source/usage typing pass. Separate isolated-extra
+builds cover core/hook/sdk/providers/LangGraph; the non-root production image
+remains free of LangGraph, LangChain and LangSmith. These are focused local
+results, not full dual-native M4 distribution or external-source qualification.
+
+Frozen **`365b1488a035c1f8227c5a656c4e5bad1bf5549a`**
+[run35813098865](https://github.com/rioriost/pg_agmemory/actions/runs/35813098865)
+subsequently passed all four native jobs. Core amd64/arm64 each passed
+**2,446 cases / 113 optional skips**, packaged smokes and isolated recovery;
+patched AGE each passed 84 profile cases and 207 enabled cases, plus original
+traversal checks and canonical-only recovery. This qualifies distribution of the
+LangGraph increment, not the newer external-source code above.
+
+## M3 v0.2.0 release contract
+
+The release identity is **service0.2.0 / APIv1 / schema20**, stage
+`m3-graph-mvp`. Promotion changes version/capability metadata and release-profile
+identity, not query semantics, schema, dependency pins or the selected AGE source.
+The graph resource v2 digest is
+`37b0379d66341047d2def85621feff9f949cc5a42e3826d3746f51c175e0db0d`;
+only profile name/service version differ from v1. The exact release build passed native distribution and a new resource run before
+tag publication. No previous raw
+artifact is relabeled or given new qualification flags.
+
+Frozen **`4204892fa90fb93a62a24f78545ef89a14abbc2e`**
+[run35807408792](https://github.com/rioriost/pg_agmemory/actions/runs/35807408792)
+passed all four native jobs. Core amd64/arm64 each passed **2,394 cases /
+113 optional skips**, all packaged smokes and ordinary v7 restore; patched AGE
+each passed84 profile contracts, all59 original checks,207 enabled cases, real
+HTTP and exact canonical-only recovery. Core pytest took1655.75/1408.79 seconds;
+AGE cases368.62/372.59. Both ordinary restores retain35 canonical tables,
+20 denials and11 reservations. Both AGE restores retain35 canonical/24 operational
+fingerprints apart from the intended projection delta, old generation/key lineage,
+registry1→2→3, purge/ACL/history controls and zero automatic activation/model calls.
+
+The separate exact release resource run passes all six strata,396 samples and
+36 semantic probes, with AGE p95 **116.54–1,018.09 ms** below the unchanged
+strict1,500 ms target. SQL p95 is28.14–89.64 ms. It remains a declared warm,
+quiescent graph-only profile, not a speedup or full-S/cold/concurrent capacity claim.
+The publication checkpoint changes only qualification documents from the tested
+commit; all runtime/package/build/test/example/workflow inputs are identical.
+The `v0.2.0` source tag and release are the M3 handoff; M4 implementation follows
+on a separate development branch.
+
+The last pre-release **`37f9c21b2b118c4bdc22bdd3147042179ba74e4c`**
+[run35743467738](https://github.com/rioriost/pg_agmemory/actions/runs/35743467738)
+passed all four jobs. Each core architecture passed2,378 cases/113 optional skips,
+all packaged smokes and ordinary v7 restore; patched AGE passed84 profile cases,
+all59 original checks,207 enabled cases, real HTTP and canonical-only restore.
+Core pytest took1571.02/1330.41 seconds on amd64/arm64; AGE cases282.33/385.81.
+`992fe8a` also passed all four jobs in run35738577570 before the readiness-only
+fix. Preserve the earlier unconfirmed setup failure as history, not a release gate
+silently treated as passed.
+
+M3's declared scope is canonical-authority graph traversal, exact bounded
+ordering/time/authorization, verified artifacts/generation CAS, fail-closed
+freshness, and isolated canonical-only restore followed by explicit rebuild.
+SQL remains default. Full AGE catalog restoration, arbitrary newer content,
+automatic reactivation, larger/co-resident/concurrent/cold graph costs and
+production HA/PITR are excluded. M3 is complete within that declared scope.
+
+## Historical v0.1.3 graph resource recipe and freshness decision
+
+The six-case graph-only v1 recipe was frozen at `d1b894d` in `examples/graph-resource-profile.json`
+(digest `c89ed11ad1fc31038b2e168a56309c27d01521a627f2fed2e7b4ac6852fb2212`).
+It uses visible/hidden scopes, 12/64-node chain/fanout/multiseed shapes, three
+warmup plus 30 measured pairs each, and the unchanged strict 1,500 ms p95 target.
+The non-exact development run collected 396 samples and 36 semantic probes
+without errors; all six strata met the timing target, but its qualification
+flags remain false. Later stricter classification is preserved separately from
+the original raw report.
+
+The benchmark has 35 offline contracts for profile/sample/order/oracle integrity,
+private errors, runtime identity, interruption handling and owned cleanup.
+It uses the actual native adapter and publisher, never the fixed-hop experiment.
+No production query, permission, migration or source-mutation behavior is changed.
+The decision for this bounded profile is to **retain the full canonical and
+physical-projection completeness proof**, not introduce a new constant-time
+counter merely for speed. Larger graphs and co-resident full-S/concurrent/cold
+loads remain separate work; the current artifact maximum is not a latency claim.
+The exact archived **`d1b894d`** run passes all six strata: AGE p95 ranges
+111.89–1,292.52 ms, SQL 22.30–73.80 ms, with 396 samples/36 probes and zero errors.
+The raw-evidence recheck also passes. This explicitly scoped
+`resource_qualified:true` is not `m3_qualified:true`, nor an AGE speedup over SQL.
+Apple Container's configured 6/2 workload CPUs also have one overhead CPU per VM;
+the shared host is not an exclusive 8-core capacity claim. Full measurements and
+scope are in [EVALUATION](EVALUATION.md#exact-warm-graph-run-d1b894d).
+
+Run35734293423 for the recipe commit passed both core jobs and AGE arm64, but
+AGE amd64 exited2 during setup before tests; its redirected setup log was not
+available from the completed runner, so the precise cause is unconfirmed.
+The launcher now exposes safe build/extension setup diagnostics and waits for
+TCP readiness, not the temporary Unix-socket-only initialization server.
+Eight offline launcher cases cover both engines and all setup failure stages.
+This is an explicit incomplete distribution result, not a graph measurement
+failure or a passed four-job run.
+
+## v0.1.3 / schema 20: isolated recovery of an enabled AGE baseline
+
+`recovery-apply apply --isolated --disable-age-projection` adds an explicit
+recovery-and-disable transition. The signed bundle, exact restored CAS, canonical
+payloads, generation history and entire projection receipt are verified without
+relaxing the existing checks. After exact latest-state application is verified,
+the same transaction disables that projection with revision+1. Postchecks allow
+only the projection fingerprint to differ; failures roll back both recovery and
+disabling. Without the option, an enabled registry is still refused before writes.
+
+The final state is intentionally **not identical** to the enabled reference:
+the CLI reports `processing_state_matches:false`, successful operational recovery,
+the explicit projection disabling and the sole differing table. It neither
+rewrites generic generation receipts nor imports newer graph history, executes
+AGE, or starts a service. Separate current-artifact construction and verified
+publication are still required before operator-approved startup.
+There is no schema migration, permission change, new model call or automatic retry.
+The 36 focused recovery contracts cover matching/no-op paths, authentication/CAS,
+isolation, monotonic reservations, revision bounds, failure rollback and CLI output.
+
+The first real full-AGE `pg_dump`/restore attempt reached successful quarantine
+and disabled HTTP refusal, but subsequent graph creation failed with
+`ag_graph_graphid_index` duplication. The failed run is preserved; no catalog OID
+or allocation state was repaired to manufacture a pass. The supported approach
+therefore treats AGE physical graphs/catalogs as **rebuildable projections**:
+an explicitly canonical-only backup retains canonical memory, generation history,
+the enabled registry and recovery keys; AGE is freshly installed from the trusted
+patched image after restore. Full-AGE catalog round-trip is not qualified.
+
+Missing-graph publication requires `--rebuild-missing`, an existing disabled
+receipt, complete absence in both physical schema and AGE graph catalog, current
+generation/registry CAS and a verified current artifact. Partial metadata or an
+existing graph is refused for this mode, with no arbitrary drop or repair.
+Construction and the serving switch remain atomic. This is not automatic
+reconciliation of arbitrary old/new graph generations.
+
+The real arm64 development drill completed with the packaged non-root runtime:
+source destroyed before restore, an audited canonical-only archive, exact
+35-table canonical fingerprints and recovery-key preservation, registry revisions
+1→2→3, disabled HTTP409, three purged targets invisible, reader revocation and
+current/historical native-SQL equality after explicit rebuild. Four nodes/three
+relation revisions become three/two; eight canonical anchor IDs remain stable.
+No model calls or workers start. Thirty offline drill contracts also pass.
+The 22 new missing-projection contracts and 22 existing publisher cases pass
+together on a fresh patched cluster. Catalog namespace comparison uses OIDs
+explicitly rather than comparing PostgreSQL's rendered `regnamespace` name to
+an integer. The ordinary SQL-only v7 restore also retains its 35-table payload,
+20-denial and 11-reservation result without enabling AGE.
+The frozen **`5a2172856e9625f57af8e5935c287775aa8f41a4`**
+[run35725941968](https://github.com/rioriost/pg_agmemory/actions/runs/35725941968)
+then passed all four native jobs. Core amd64/arm64 each passed **2,335 cases /
+113 optional skips**, all production smokes and exact ordinary v7 restore
+(pytest 1446.42/1379.22 seconds). Patched AGE each passed **84 profile contracts**,
+the original 59 checks, **207 enabled-profile cases**, real HTTP publication and
+the new exact canonical-only recovery drill. Both recovery reports bind the
+frozen commit, preserve 35 canonical/24 operational fingerprints apart from the
+explicit registry transition, retain revisions 1→2→3 and keep full-catalog
+recovery/M3 qualification false. AGE cases took 270.58/364.16 seconds.
+Graph resource qualification and the freshness cost decision remain separate.
+
+## v0.1.2 / schema 20: optional patched native AGE enabled
+
+Exact **`07417131782270ecff460018c0f2139a43d24441`**
+[native run 35709955807](https://github.com/rioriost/pg_agmemory/actions/runs/35709955807)
+passed all four jobs: core amd64/arm64 **2,269 passes/91 optional skips each**,
+all packaged smokes and exact schema20 v7 restore; patched AGE on both architectures
+**84 profile contracts**, all original **19 native/direct + 40 fixed checks**,
+**185 enabled-profile cases** and real HTTP equality/disable/stale/rebuild/SQL-switch.
+Core pytest took 1540.10/1360.17 seconds, AGE cases 326.64/361.90 seconds.
+Both core restores preserve 35 payload/24 operational fingerprints, 20 denials,
+11 reservations and the unchanged stale/non-serving generic generation receipt.
+The earlier `6f2a8fa` run35709038844 failed only the final description's E501 lint;
+`0741713` changes its wrapping, not AGE behavior. This frozen evidence predates
+the v0.1.3 recovery extension and does not qualify that later increment.
+
+The local AGE fix **`72707aab7ce982bf13cad3d102bd869dab07d64b`** is incorporated as
+a reproducible patch over upstream `fa109ef1ddb1c7a945a1c340195d650000e49713`.
+Archive, patch, resulting Git tree, build stamp and preload diagnostic hashes
+are pinned in `patches/age/source.json`. The image retains Apache LICENSE/NOTICE.
+The historical `Dockerfile.age`, failing native probe and rejected fixed-hop
+candidate remain unchanged. This is not an assertion about all upstream builds.
+
+`PGAG_GRAPH_BACKEND=age` selects the real VLE adapter after startup validates the
+patched image identity. Native one-/two-hop traversal, not host-side fixed-hop
+BFS, supplies candidates. Forced-RLS label policies apply canonical scope,
+evidence, predicate and temporal constraints before traversal; canonical joins,
+cycle exclusion and deterministic ordering apply before the path limit.
+Returned labels and assertion details still come from canonical SQL.
+Responses use `backend:"age"` and a generation UUID `projection_watermark`.
+
+Admin `age-projection publish` rechecks the current recorded head, exact artifact
+and both revisions, creates/analyzes an owned physical graph, and atomically
+switches a tenant-scoped registry. Replacement removes only the previous
+registered graph in the same transaction; failures roll back graph and registry.
+Disable retains the receipt. Runtime has no graph/registry write or ownership
+privileges. The optional image exposes a narrowly scoped, fixed-setting boolean
+preload diagnostic; it does not grant `pg_read_all_settings` or bypass data RLS.
+Ordinary migrations do not install AGE or that diagnostic definer.
+
+The patched image passed all 19 original native/direct and 40 fixed-template
+checks. The integrated development runner passes **185 cases** plus a non-root
+packaged **real HTTP** smoke: native two-hop/SQL equality, disable rejection,
+same-head rebuild, stale-input rejection and explicit SQL restart selection.
+An initial combined-run fixture failure assumed AGE was absent before migration;
+the corrected invariant verifies migration preserves an already installed AGE
+unchanged and still installs none in the ordinary profile. Failed evidence remains.
+
+Freshness currently checks captured ACL/deletion epochs and bounded
+request-visible canonical topology completeness on every request. It is **not
+constant-time**, a full-S graph cost qualification, or automatic regeneration.
+The source probe's safety result does not imply inexpensive production reads.
+Missing/disabled projections return 409, eligible additions/revisions or epoch
+changes return stale 409, and an unqualified runtime build returns 503; none
+silently invokes SQL. A configured SQL deployment remains independent of AGE.
+
+Current recovery snapshots contain 24 operational tables. Enabled projection
+registries block `recovery-apply` before writes; disabled registry metadata is
+strictly compared, never imported. Use the disabled-before-backup procedure in
+[operations](operations/README.md#patched-age-enabled-profile). Old authenticated
+schema-19 generation receipts remain immutable/readable and stale; abandon old
+pending builds or create a new schema-20 child, never relabel old artifacts.
+M3 resource/restore scope and full frozen-build distribution are separate gates.
+
+## v0.1.1 / schema 19: rebuildable canonical graph artifacts
+
+`graph-artifact export/check` adds bounded, administrator-only canonical graph
+data construction. It binds ordered node IDs and all retained temporal edge
+revisions to an existing pending generation or recorded head, its input snapshot,
+profile declaration and private recovery-key lineage. It exports neither node
+labels, source text nor evidence quotes. Files are private, exclusive-create and
+never overwrite an existing destination. An unchanged recorded head rebuilds
+byte-for-byte, including the signature and digest.
+
+Verification checks current ledger revision, current canonical input, keyed
+signature, exact canonical topology and (for a recorded head) the receipt's file
+digest. A correctly signed but different topology still fails. A stale generation
+cannot be rebuilt from current data under its old identity. Export/check do not
+change any database rows, and the tenant barrier spans file creation/output.
+Filesystem writes and subsequent receipt recording are separate operations,
+not a distributed transaction or an automatic retry.
+
+Here **`artifact_verified=true` means only that the artifact matches the current
+canonical build input**. The generic generation receipt still always reports
+`artifact_verified=false`; neither command grants serving authority. Artifacts
+include retained topology across tenant scopes/history and are not filtered for
+a runtime principal. `permission_filter_required=true` and
+`serving_enabled=false` remain mandatory.
+
+Independent artifact contracts and the non-root packaged smoke cover exact
+history/rebuild, private files, tampering, failed writes, source mutation and
+read-only metadata. No migration, inference, AGE load or Native graph selector
+is added. Native serving, constant-time freshness and actual AGE projection
+activation remain unimplemented. See [operations](operations/README.md#canonical-graph-artifacts).
+
+## v0.1.1 / schema 19: graph-generation metadata
+
+M3's backend-neutral coordinator records generations without enabling a graph
+backend. New admin-only, forced-RLS tables hold an immutable generation history
+and a CAS-fenced head/building ledger. `graph-generation` accepts closed JSON
+requests for `get`, `begin`, `record` and `abandon`; runtime roles have no table
+access. One build per tenant, server-assigned completion time, terminal-history
+immutability and deferred pointer consistency are database constraints.
+
+Input equality is a keyed digest of seven graph-relevant canonical table
+snapshots plus current access/deletion epochs, captured under the tenant barrier
+and repeatable-read. It is not a wall-clock cursor or a constant-time mutation
+counter. Unrelated observations/assertions do not invalidate it; graph changes
+and changed authority/deletion epochs do. `record` rechecks both source and ledger
+CAS. `abandon` can close a stale/oversized build without rescanning its source.
+`source_matches` is not permission to use an artifact or extend an ACL expiry:
+**`artifact_verified=false` and `serving_enabled=false` are unconditional.**
+
+Forty-four focused Linux lifecycle/recovery cases pass. Schema rollback and existing
+recovery contracts are also checked; the development v6 actual dump/restore
+preserves a nonempty recorded-generation receipt and ledger while marking its
+input stale after newer deletions/ACL changes. Core 35 payload fingerprints,
+20 hidden targets and 11 call reservations remain intact. The operational
+snapshot now includes 23 tables; generation history is compared as immutable
+content and is never imported as replacement rows. A missing/different history
+therefore refuses application rather than recreating or activating it.
+
+This increment is **metadata coordination**, not graph-data construction,
+constant-time read-side freshness, actual projection rebuild, AGE activation,
+M3 completion or production DR certification. Current graph reads remain SQL;
+the fixed-hop non-adoption and preserved native strategy below are unchanged.
+Use [schema-19 operations](operations/README.md#graph-generation-metadata-schema-19).
+
+The first [native run 35686566134](https://github.com/rioriost/pg_agmemory/actions/runs/35686566134)
+at `50ed5e2` passed 2,096 tests/31 optional skips per architecture but **failed
+overall**: the production recovery-export smoke still expected 21 operational
+tables. Its assertion now requires 23, includes both generation tables and
+excludes them from replacement rows. The exact corrected smoke passes on a
+non-root production image with both empty and recorded-generation ledgers.
+The corrected **`a017ae5c6d2c22e31447f54ddb7253f58ce15d69`**
+[native run 35689800671](https://github.com/rioriost/pg_agmemory/actions/runs/35689800671)
+passed on both architectures: **2,096 tests / 31 optional skips each**, all
+packaged smokes and exact v6 restore. Both reports retain the unchanged recorded
+generation at ledger revision 2, mark its input stale and keep it non-serving;
+35 payload fingerprints, 20 denials and 11 reservations match. Pytest took
+1413.20 s amd64 / 1353.32 s arm64. This qualifies the metadata checkpoint only;
+the subsequent artifact exporter has separate evidence and is not covered by
+that earlier run. The 31 skips include eight optional model cases and 23 AGE cases.
+
+## M3 development: graph qualification foundation
+
+The `feat/m3-graph` branch adds an isolated AGE build/probe and an independent
+graph oracle. **The released v0.1.0 runtime, schema 18 and SQL default are
+unchanged; AGE is not enabled in the API.** Packaged Linux checks without source
+mounts pass 82 graph/profile tests; the independent oracle exercises 88 expansions
+across 17 cases.
+
+Exact **`976d558d89a5aded1088aa99dbd84acddf2071df`** subsequently passed
+[native core CI 35572874356](https://github.com/rioriost/pg_agmemory/actions/runs/35572874356)
+on amd64 and arm64: **1,994 tests / 8 optional live skips each**, all packaged
+smokes and the unchanged v5 isolated-recovery checks. Pytest took
+1093.04/1317.14 s. This CI includes the offline AGE harness contracts but **does
+not run the AGE extension**. It establishes core compatibility, not full M3 or
+dual-architecture AGE qualification; the negative AGE result below remains.
+
+Pinned upstream **`PG18/v1.8.0-rc0`** builds on PostgreSQL 18.6/pgvector 0.8.6.
+The release title/catalog says 1.8.0, but the actual tag is an rc0. The real
+non-owner, non-superuser, NOBYPASSRLS probe forces RLS on base and child labels:
+**six native variable-length traversal checks fail**, including reachability
+through hidden intermediates/edges and after deny-all edge policies.
+The helper deliberately exits 1 and retains `qualified=false`.
+
+A separate fixed-label one-hop/prepared-query and host-expansion candidate
+passes 40 checks, including changed synthetic tenant/actor context and deny-all
+policies. This is a viable next implementation path, **not a qualified adapter**:
+canonical ACL/time joins, generation/watermark, revocation races, rebuild and
+restore remain to be integrated. Native variable-length Cypher stays excluded.
+See [the reproducible probe and limits](operations/README.md#m3-age-qualification-profile)
+and [the M3 boundary](PG_AGMEMORY_IMPLEMENTATION_PLAN.md#123-m3-implementation-boundary).
+
+The next increment factors canonical neighbor authorization, time filtering,
+ordering and budget enforcement into one shared internal SQL boundary. Backend
+parameters cannot replace the tenant, scopes, effective times or path budget.
+The default SQL traversal is unchanged; 60 focused Linux checks pass, including
+the existing prepared/nested-loop plan checks. Their query recorder now handles
+composed SQL without removing any plan assertions.
+
+The native-VLE implementation and negative probe remain preserved, not replaced
+by the workaround. A future qualified upstream fix must pass the same canonical
+contract before that strategy can be selected. Workaround adoption also requires
+a paired cost measurement; no performance acceptance is inferred from correctness.
+The first candidate run encountered an agtype integer-to-JSON conversion error
+and never reached cost measurement. The preserved correction uses the direct
+`agtype::bigint` conversion for revisions; a subsequent run passes 20 live
+conformance cases, including the independent oracle, and all three paired-cost
+experiments without weakening permissions or running native VLE.
+
+**The initial workaround is not adopted: its measured read cost is too high.**
+For chain/fanout/multiseed, 30 measured pairs after three warmup pairs show
+candidate request medians of 543.16/3100.83/428.28 ms versus SQL
+25.58/49.65/47.04 ms (21.23x/62.45x/9.11x). Candidate p95 is
+602.54/3196.43/447.09 ms; all 198 warmup/measured requests succeeded.
+These are small sequential, instrumented fixtures on separate 2-vCPU/2-GiB
+database and client guests, not production capacity. Projection build time and
+storage are separate, and the projections include earlier fixture rows.
+An independent statistics-only diagnostic reduced the overhead but did not make
+it low-cost: after `ANALYZE`, chain/fanout candidate request medians were
+101.74/422.10 ms versus SQL 22.74/62.02 ms (4.47x/6.81x).
+It used three requests per backend/phase, not a new p95 measurement. JIT time
+fell from about 202–210 ms to zero without changing runtime settings or
+permissions. This does not overwrite the original paired run or justify adoption.
+The SQL default remains selected; both candidate and preserved native strategy
+remain unavailable as production backends. See the
+[candidate runner](operations/README.md#fixed-hop-candidate-experiment).
+
+## M2 core MVP / v0.1.0 / API v1 / schema 18
+
+**M2 is complete for the declared bounded core-MVP profile.**
+[Native run 35565944016](https://github.com/rioriost/pg_agmemory/actions/runs/35565944016)
+at **`af878fc51fa50cefecca69de2df22edfef2a321b`** passed on amd64 and arm64:
+**1,945 tests / 8 optional live skips each**, all packaged API/worker/SDK/MCP/hook
+smokes and the v5 actual backup/application drill. Pytest took 1397.44/1263.10 s.
+Both recovery reports bind exact inputs, preserve all 35 canonical and 21
+operational fingerprints, five original receipts and 11 reservations, and deny
+all 20 tombstoned targets. Live-model skips are explicit, not model passes.
+
+Release **`v0.1.0`** uses those qualified build inputs: service 0.1.0,
+API v1, schema 18, capability stage `m2-core-mvp`. The publication checkpoint
+adds only bilingual qualification documentation to the tested commit; runtime,
+root README/package metadata, lock, Dockerfile, scripts, tests and examples are
+unchanged. The release's qualification is not inferred from the preceding
+0.0.35 run. No new migration or model call was needed.
+One existing policy/lease recovery test returned `idle` after a fixed 5.1-second
+sleep in the local candidate run. It now reuses the chaos tests' bounded
+database-clock expiry check before asserting recovery; production lease behavior
+and the stale-context/second-attempt assertions are unchanged.
+
+| Qualified M2 boundary | Limits that remain |
+|---|---|
+| Atomic scoped memory, revisions/provenance, SQL/vector/hybrid recall, typed checkpoint/compaction | No guaranteed semantic truth, approvals or model-selected answers; no ANN or AGE/SQL-PGQ adapter |
+| Durable generation/embedding jobs, adoption, budgets and epoch/lease fencing | Administrator-pinned local profiles only; no unknown-call retry or billing exactly-once guarantee |
+| Isolated logical restore and latest ACL/policy/accounting application | Matching canonical content/anchors/jobs and key lineage; disjoint unchanged mixed prefix, purge suffix at most 100 expanded targets per receipt; 10k rows/table and 16 MiB bundle |
+| S resources, deletion/limit probes and reference example | Original SHAs and allocations remain binding; guest-cold is not physical-host cold, controlled responses are not live inference cost, the reference is not semantic qualification |
+
+Use the [current deployment contract](operations/README.md#m2-core-mvp-deployment).
+There is no automatic activation after restore, arbitrary-content recovery,
+production HA/PITR/RPO/RTO or backup-retention certification. M3 graph integration,
+M4 harness pilot and M5 production qualification remain separate. Historical
+entries below retain the status at their own checkpoints; legacy
+`m2_qualified=false`/human-quality fields are not rewritten.
+
+## v0.0.35 / schema 18: derived-memory recovery coverage
+
+The v5 disposable backup drill includes inferred and explicitly adopted assertions,
+quarantined candidates, source/assertion embeddings, typed working snapshots with
+uncompacted tails, SQL graph derivatives and unknown tool effects. Each has both
+retained and purged fixtures. An unchanged mixed suppress/purge baseline is
+preserved without replaying it; new suppress, overlapping targets, changed
+prefixes and purge suffixes above 100 expanded targets remain refused.
+
+The exact **`593087f`** Linux drill restores the old dump after destroying the source,
+replays three purges, applies the authenticated latest operational bundle and
+matches all 35 canonical and 21 operational fingerprints. All 20 tombstoned
+anchors remain unreadable; 11 synthetic reservations survive without refund.
+Retained vectors/provenance/graph remain readable. Typed checkpoint restoration
+preserves pending approvals and the unknown-effect fence; stale working snapshots
+explicitly refuse read/resume after epoch changes instead of silently reviving.
+No external model calls, migration or automatic service activation are added.
+
+The initial expanded run exposed a harness-only ordering ambiguity for one
+principal in several scopes; snapshots now order memberships by the full key.
+The exact local report records `exact_commit_inputs=true`; native qualification
+is complete at `6d967c4` in
+[run 35563611773](https://github.com/rioriost/pg_agmemory/actions/runs/35563611773),
+with the final v0.1.0 run recorded above.
+Missing/newer canonical content,
+arbitrary histories, HA/PITR and provider-side reconciliation remain outside
+this bounded application. The [single reference benchmark](EVALUATION.md#one-reference-memory-benchmark)
+is now packaged with its original source/JUnit binding, pinned profile, observed
+state/coverage/tail/timing/size and preserved failures; it is not a new model run.
+This implementation's engineering gates are complete; v0.1.0 publication is tracked above.
+
+## v0.0.34 / schema 18: bounding large-tombstone read checks
+
+Exact schema-17 probes at `cacb47b` passed small/large deletion and limit checks,
+but some post-10k-purge warm samples exceeded 500 ms. These are not a cold/steady
+latency pass. Scalar tombstone membership checks remained costly even after
+fixing projection joins. Migration 018 applies the original membership/expiry
+predicate as a statement-local set under forced RLS. An isolated 10k-tombstone
+diagnostic changed from 429 ms to 58 ms.
+
+Exact **`51293b4`** now completes the full 30-minute S window and deletion/limit
+probes: observe/recall transaction p95 **37.08/106.24 ms**, mixed small-purge p95
+**125.22 ms**, 10k-object purge **4.43 s**. All 45,000 steady requests and 9,300
+warmup+steady jobs succeeded. Twelve fresh-guest first queries were
+**122.10–242.90 ms**, not a physical-cold p95. See [EVALUATION](EVALUATION.md)
+for limits, failure history, footprint and the projection-plan tradeoff.
+
+Native amd64/arm64 each passed **1,940 tests / 8 optional skips**; arm64 completed
+all packaged/recovery smokes. Amd64 hit the old 25-minute workflow deadline
+after pytest. CI now allows 40 minutes without changing product timing gates.
+The replacement [run 35560939791](https://github.com/rioriost/pg_agmemory/actions/runs/35560939791)
+at runtime-identical **`7a2fd88`** completed on both architectures, including all
+production/recovery smokes and **1,940 tests / 8 optional skips** each.
+**M2 remains incomplete:** broader declared restore/deployment coverage and the
+single reference memory benchmark/release handoff still remain.
+
+## v0.0.33 / schema 17: preserving bounded recall after deletion
+
+The exact `6beb38c` resource probe failed during mixed-load small purges:
+post-deletion recall saturated database connections and the tenant barrier timed
+out. Preserve that failure; the earlier steady-only S pass did not exercise this.
+Runtime-role plans isolated an underestimated embedding join that compared about
+100 million pairs. JIT added overhead but disabling it did not fix the join.
+
+Migration 017 expresses the same tombstone exclusion as a tenant-local set,
+with NOT NULL IDs and existing forced RLS. On an isolated full-S diagnostic copy,
+the post-deletion vector query changed from roughly 2.39 seconds to 55 ms;
+hybrid changed from 2.44 seconds to 53 ms. Those isolated SQL diagnostics are
+not Native latency qualification. Exact resource/distribution qualification is
+still pending; no thresholds, planner settings or model-quality gates changed.
+
+Recall also uses unique-key scalar embedding lookups rather than optional vector
+joins. After a large tombstone set, low-selectivity joins could still rescan the
+whole model projection set per candidate. Each lookup retains tenant, object,
+revision and model-space keys plus forced RLS; absent projections remain NULL
+and continue to mark incomplete coverage. Lexical fallbacks and rank fusion are
+unchanged. This does not weaken tombstone permissions or enable ANN.
+
+## v0.0.32 / schema 16: reducing recall scans without relaxing authorization
+
+The frozen `1d898c9` full-data S preflight failed the unchanged latency gates:
+observe transaction p95 **1146.85 ms**, recall **1453.98 ms**. All responses and
+225 controlled jobs succeeded; this was a latency failure, not qualification.
+The profile used 100k episodes, 10k assertions and 110k vectors, but only 30
+steady seconds. Its immutable archive/artifacts are retained.
+
+Runtime-role plans showed two candidate scans for vector/hybrid and per-row
+visibility SQL. Ranking/coverage now share one materialization; migration 016
+uses equivalent statement-local membership/visible-ID sets while retaining
+forced RLS, expiry/tombstones and all write/barrier behavior. Disposable-clone
+diagnostics reduced vector SQL from roughly 394+368 ms to 52 ms; those plans are
+not a replacement for mixed-load qualification. Oracle/prepared-context,
+cross-tenant/scope, retained-payload tombstone and Native denial regressions
+cover the intended boundary. Full-duration S and remaining resource probes
+were initially open; the completed steady run below does not finish all M2 gates.
+
+Exact code **`9c7db01289a07ea6ce7f7ded37c485d4110e95d1`** passed
+[native CI 35513420525](https://github.com/rioriost/pg_agmemory/actions/runs/35513420525)
+on both architectures: **1,916 tests / 8 optional skips**, including the 10,000
+actual Native denial checks and all production/recovery smokes. The new
+original-predicate oracle matrix, prepared context/expiry/revoke checks and
+single-materialization coverage cases passed; recovery still preserves exact
+operational state and unknown/quota fences.
+
+The unchanged `S-fixed-v1` recipe then completed **1,800 steady seconds** on the
+same frozen commit: **36,000 recalls / 9,000 observes**, no invalid responses,
+missing timings or scheduled drops, and all **9,300 warmup+steady jobs succeeded**.
+Observe/recall transaction p95 was **40.83 / 76.98 ms**; every recall mode/selectivity
+stratum met 500 ms (worst p95 **102.40 ms**). These are real HTTP/database/worker
+measurements with fixed vectors and a 10 ms controlled provider, not live-model
+quality or exclusive-host production capacity. Small-forget/large-purge,
+concurrent limit probes and physical cold-cache coverage remain unmeasured;
+`resource_qualified=false` and `m2_qualified=false` remain explicit.
+
+## v0.0.31 / schema 15: retained instrumentation and initial resource diagnostics
+
+Opt-in Native request timing preserves the ordinary response and authorization
+path. It separates connection/barrier, handler, commit and total transaction
+time without body/query/actor labels; missing phases stay missing. The frozen
+S recipe and Linux Apple Container harness use actual HTTP, two real job handlers
+and a controlled loopback provider, with private per-request and guest-resource
+artifacts. See [resource operations](operations/README.md#resource-measurements).
+
+Development diagnostics used 2,000 episodes/200 assertions, not the complete S
+dataset. The first attempt correctly retained 175 unknown failed reservations
+because the synthetic provider fixture omitted required wire fields. The fixture,
+not the production parser, was corrected. The next dirty-worktree development
+run had 600 steady recalls/150 observes and 175 successful warmup+steady jobs;
+observe/recall transaction p95 was 27.77/112.20 ms. These are preparatory
+diagnostics, not exact-commit S or M2 qualification. Thirty-minute S measurements,
+deletion/limit probes and cold-cache coverage remain open.
+
+## v0.0.30 / schema 15: retained operational-state application evidence
+
+`recovery-apply export/apply` now applies exact latest operational rows to an
+isolated target whose retained canonical content already matches. Original
+receipts, idempotency, ACL/policy, job states and call reservations survive
+without regenerating their identities. Bundles are authenticated by a separate
+admin-only per-tenant key introduced by migration 015, not the runtime-readable
+dedup secret. CAS, immutable-content checks, monotonic histories/reservations,
+active structural constraints and post-write fingerprints must all pass in one
+transaction; failures roll back. Runtime roles cannot activate historical writes.
+
+The v4 actual backup drill now matches both 35 canonical fingerprints and all
+21 operational fingerprints, including three synthetic unknown/failed/succeeded
+reservations. Unknown retries stay blocked, semantic job IDs stay stable and
+consumed quota is not refunded. It uses the packaged apply CLI; no external model
+requests or long-running API/worker processes are started.
+
+This is bounded application, not a universal restore/activation tool. Canonical
+content/deletion effects must already match; new/missing content, different job
+sets, legacy unmapped deletions and oversized bundles fail closed. General audit
+history/sequences are not replaced. Broader derivative/recovery profiles,
+resource qualification and the reference memory benchmark remain open; no M2
+completion or HA/PITR claim is made. Follow [schema-15 operations](operations/README.md#schema-15-operational-state-application),
+including a fresh post-upgrade backup with the recovery key.
+
+Exact implementation **`21187702c43aff55c83341aa45f0de4d285fd64e`** passed the
+local packaged run and [native CI 35498710001](https://github.com/rioriost/pg_agmemory/actions/runs/35498710001):
+**1,861 tests / 8 optional skips** in each run, all production smokes and the
+actual v4 recovery/application CLI drill. All three reports identify exact
+commit inputs, three original receipts and three reservations retained,
+all 21 operational fingerprints matched, and unknown retry/quota/semantic-ID
+fences intact. These qualify the documented bounded application, not M2 as a whole.
+
+## v0.0.29 / schema 14: retained comparison evidence
+
+`processing-recovery export/check` adds an admin-only read-only comparison of
+21 fixed operational tables, epochs and dedup lineage. It includes policies,
+durable model reservations/outcomes, semantic job identities and job state.
+References contain tenant-keyed fingerprints, never raw payloads or secrets;
+incomplete, oversized or wrong-lineage inputs fail. A mismatch returns nonzero,
+and even a match returns `restore_authorized=false`.
+
+Real PostgreSQL cases cover unknown, known-failed and successful call reservations
+and policy-budget changes. The v3 backup drill matches the restored baseline but
+deliberately detects the regenerated operational history after bounded replay,
+despite 35 canonical table matches. These are comparison guarantees, **not**
+an implemented latest-state import or automatic worker-start fence. Preserving
+or explicitly reconciling operational identities, current policies and model
+accounting remains M2-B work. No new schema migration or model-quality gate is added.
+See [the procedure and limits](operations/README.md#processing-state-recovery-check).
+
+Exact code **`d3b1b222784c544410bb9b4eda956e7b602bda62`** passed 109 focused
+local cases and the actual v3 backup drill.
+[Native CI 35483209713](https://github.com/rioriost/pg_agmemory/actions/runs/35483209713)
+passed **1,847 tests / 8 optional skips** on both architectures, all production
+smokes and the v3 drill. Each exact-input report confirms baseline equality and
+the intended latest-operational-state mismatch, with no restart authorization.
+This qualifies the read-only comparison, not the missing state application.
+
+## v0.0.28 / schema 14: retained deletion recovery evidence
+
+The recorded components require **service 0.0.28 / API v1 / schema 14**. Migration
+014 adds exact receipt-to-target manifests, deferred completeness and tombstone
+checks, same-transaction insertion and bounded unique ordinals. Old receipts
+retain `target_manifest_version=0`; no per-receipt history is guessed.
+`pg-agmemory deletion-history export` provides an admin-only, bounded, private,
+content-free snapshot; incomplete/legacy histories fail explicitly. The export
+does **not** include ACL/policy/call accounting and never authorizes restore.
+Public `forget` still supports preview/purge, not suppress.
+
+Exact implementation `99e71bd74445c2eab6fb82fe62c25b1678cdc69b` passed local
+Apple Container distribution checks and
+[native amd64/arm64 CI 35445005807](https://github.com/rioriost/pg_agmemory/actions/runs/35445005807):
+**1,784 passed / 8 optional live skips** in each full run, including the new
+packaged administrative export and all prior production smokes. The actual
+single-purge backup/restore reconciled 35 canonical table fingerprints and four
+manifest targets with zero model calls. This qualifies the bounded dependency,
+not general logical restore or M2 completion; later documentation commits do not
+inherit the tested SHA.
+
+M2-A's core contract inventory is now in [EVALUATION](EVALUATION.md). The next
+part of M2-B is latest policy/model reservation/quota reconciliation.
+The [bounded multi-receipt drill](operations/README.md#bounded-multi-receipt-recovery-drill-2026-09-20)
+now restores a nonempty deletion baseline, two later purges and two ordered ACL
+changes, checking six tombstones and a live control. It still rejects model/policy
+state, grants, changed identities and arbitrary histories; it is not a production
+restore tool. Resource qualification and one reference memory benchmark
+remain M2-C/D. No model calls, human labels, new API resources or relaxed
+provider permissions are introduced here. See [schema-14 operations](operations/README.md#schema-14-deletion-manifests).
+
+The subsequent multi-receipt implementation **`84871e085131aa673543ac9455386874d9eadf77`**
+passed the exact local restore drill and
+[native CI 35479478777](https://github.com/rioriost/pg_agmemory/actions/runs/35479478777).
+Both architectures passed **1,802 tests / 8 optional skips** and all packaged
+smokes. All three recovery reports identify exact commit inputs, one baseline
+receipt, two replayed receipts, two ACL changes, six tombstones and 35 matching
+canonical table fingerprints. Model calls remain zero and `m2_qualified=false`.
+
+## v0.0.27 / schema 13: retained implementation evidence
+
+The version labels and measured runs in this section are historical. The
+unchanged processing contracts remain applicable, but do not qualify schema 14.
+
+The recorded runtime was **service 0.0.27 / API v1 / schema 13**,
+stage **`m2-background-processing`**, with exact migration history 1–13,
+PostgreSQL 18.6 and `vector` 0.8.6 in `public`.
+All adapters must match; Native/SDK has 38 resources and MCP retains four tools.
+
+New current contracts are specified in [ADR 0028](adr/0028-background-processing.md):
+default-deny synthesis policy, local profile/prompt pinning, durable
+extract/embed/compact jobs, unknown-call fencing, quarantine and explicit
+caller adoption (`human_review_verified=false`), exact typed working snapshots,
+and explicit read-only after-compaction restoration. `observe.auto_extract` and
+`auto_embed` default false; an ordinary observation still creates no model job.
+The snapshot hook remains disabled unless its separate operator byte budget is set.
+
+Implementation `1ea3f6c55b1c72fe6262731ca5d4bf49c76ccfe6` passed
+[native amd64/arm64 CI 35331248426](https://github.com/rioriost/pg_agmemory/actions/runs/35331248426):
+1,754 tests / 8 optional live skips on each architecture, including all packaged
+production smokes, synthetic M2 lifecycle and the bounded backup-recovery drill.
+The 223 new offline collector/review/pilot cases are included, not additional.
+The separate real three-call local-model lifecycle used
+`e4f5d76ad2a4919349054165ce531b92fa650818`.
+Do not attribute those results to a later publication commit.
+[EVALUATION](EVALUATION.md) records the separately pinned 600-question held-out
+retrieval and 10,000-case actual authorization experiments, failed attempts, and
+remaining gates. None establishes human semantic precision or M2 completion.
+The public oracle diagnostic at `0552151` retained 72 invalid outputs among 144
+answer attempts. Corrected wire schema `9c95816` eliminated those contract errors
+in a fresh 412-call run, but 136/144 abstentions and 22/144 mechanical matches
+still do not establish answer quality. Prior evidence remains unchanged.
+
+[Human review preparation](HUMAN_REVIEW.md) was recorded at exact code
+`1ea3f6c55b1c72fe6262731ca5d4bf49c76ccfe6`: six revision-pinned Wikipedia excerpts,
+24 local calls, five summaries, eleven QA records and eight retained generation
+failures. There are no accepted extraction claims and no human labels.
+Under the **2026-09-19 scope revision**, those forms are optional historical
+diagnostics; there is no human-label dependency for core implementation.
+This provider-only pilot does not measure the memory pipeline and is not its
+acceptance test. Its pending forms and failures remain unchanged.
+
+The [revised plan, sections 1.3 and 17–18](PG_AGMEMORY_IMPLEMENTATION_PLAN.md)
+defines pg_agmemory as a memory system, not a judgment system. Model semantic
+accuracy, answer success and 20 real agent tasks are no longer M2+ release gates;
+multi-model comparison is not a separate project workstream. Keep one pinned
+reference benchmark, with no model-quality pass score.
+
+The remaining M2 engineering sequence is **M2-A contract/evidence inventory →
+M2-B safe logical restore and accounting → M2-C bounded resource qualification →
+M2-D reference benchmark and release packaging**. M2-B is the next implementation
+priority: add versioned per-target deletion receipt/mode history, cover mixed and
+multiple histories and derived objects, and reconcile current ACL/policy/model
+reservations/quotas before API or worker restart. Missing authoritative records
+must leave the restore isolated. Do not rewrite published migration 13 or infer
+missing historical linkage. No automatic DR or full-erasure qualification is claimed.
+The new isolated single-purge/single-revocation drill exercises actual backup
+restoration and canonical reconciliation without starting API/model workers.
+It rejects mixed/multiple histories and model-accounting state; it is not the
+missing general recovery tool. See the [bounded procedure](operations/README.md).
+
+M3 qualifies one graph backend against canonical SQL and deletion/ACL rules;
+M4 qualifies agent/harness and optional external integrations; M5 qualifies
+production load, HA/PITR, retention and version/model-space migrations. This
+plan revision changes no runtime, schema, provider permission or quality flag
+and does not itself complete M2.
+
+## Retained v26 contract and historical evidence
+
+The version-specific text below records the schema-11 contract and its earlier
+history. Its “current” version labels, 31-resource counts, no-model-job statements
+and next-work notes are **historical**, not overrides of the schema-13 contract
+above. Unchanged capture-policy and default-off behavior remain available.
+
+**Historical bounded milestone: v0.0.26/schema 11 scope capture policy.
+Implementation `c07630009ff4dcc34542e3ea80064d4f10c4d8b5` passed local qualification
+and exact-SHA native Docker amd64/arm64 CI.
+Verified v0.0.25 and earlier results remain historical evidence, not v0.0.26 qualification.
 This is not completion of M0/M1/M2/M3, an MVP, or a production-qualified release.**
 The implementation plan describes future requirements, not the current API.
 Performance, memory quality, disaster recovery, and full-erasure acceptance
 targets remain unmeasured or unqualified. Passing local and CI checks does not
 complete these gates.
+Local and native results below qualify the [exact implementation SHA](#v0026--schema-11),
+not a later documentation-only publication commit.
+
+## Scope capture policy
+
+**Active contract: service 0.0.26 / API v1 / schema 11,
+stage `m2-scope-capture-policy`; implementation verified locally and in native CI.**
+All current API, worker, SDK, MCP, hook, and administrative components must match.
+API/worker/readiness and admin validation require exact migration history **1–11**
+and **`vector` 0.8.6 in `public`**. Pinned PostgreSQL remains **18.6**.
+Older qualified releases below do not qualify this tree.
+
+`pg-agmemory scope-capture get|set` is an administrator-only CLI using
+`PGAG_ADMIN_DATABASE_URL`, not a memory REST route, SDK resource, or MCP tool.
+Native/SDK retains **31 memory resources**, MCP **four tools**, and the hook unchanged.
+Authenticated capabilities add:
+
+```json
+{
+  "capture_policy": {
+    "transport": "admin-cli",
+    "command": "scope-capture",
+    "compare_and_swap": "tenant_access_epoch",
+    "fields": ["enabled", "source_namespaces", "consent_references", "max_content_bytes"],
+    "enforced_on": ["observe", "capture", "capture_batch"],
+    "replay_revalidated": true,
+    "unconfigured": "legacy_admission",
+    "secret_pii_detection": false,
+    "provider_egress_control": false
+  }
+}
+```
+
+### Policy document and mutation
+
+This is a closed, full replacement: all four fields are required; unknown fields
+are rejected. `enabled` is a strict boolean. `source_namespaces` and
+`consent_references` are each `null` (unrestricted) or at most **64 distinct**
+trimmed strings of **1–256 characters**, with no C0 controls or invalid UTF-8.
+Lists are sorted canonically; whitespace-normalized duplicates are invalid.
+`[]` denies all. Matching is exact and case-sensitive after the existing request
+whitespace normalization; there is no wildcard, case folding, or consent lookup.
+`max_content_bytes` is a strict integer **1–262144**, applying to normalized
+`Observe.content` encoded as UTF-8, not raw JSON or the whole capture request.
+The existing **65,536-character** content and **256 KiB** Native request-body
+limits remain independent.
+
+No row means `{enabled: true, source_namespaces: null, consent_references: null,
+max_content_bytes: 262144}`. `get` accepts tenant/scope UUIDs, not mutation arguments.
+`set` also requires `--expected-access-epoch` and a complete JSON `--policy-file`,
+bounded to **64 KiB**. `access_epoch` is the current tenant epoch;
+`policy_access_epoch` is the last policy-change epoch or `null` without a row.
+`configured` reports row presence; `changed` reports this operation's real change.
+The tenant CAS includes other scopes' policy and membership changes, not just this scope.
+
+A stale epoch gives `access_epoch_conflict`, even for an equivalent policy.
+Equivalent policies (including reordered lists and the default with no row) are
+no-ops: no epoch increment, row creation, or audit event. Restoring the explicit
+full legacy policy preserves a previously configured row. Real changes atomically
+write policy, increment the tenant epoch exactly once, and append private
+`memory_ops.capture_policy_event` before/after snapshots with `database_role`.
+At signed bigint maximum **9223372036854775807**, a correct-epoch no-op is allowed;
+a real change fails with `access_epoch_exhausted`, without partial writes.
+
+The shared admin helper retains scope-access error/import compatibility, schema/
+extension/role validation, and a tenant session advisory barrier through commit
+**and CLI output delivery**. The role must bypass forced RLS and have the required
+table/schema privileges; runtime credentials are never administrative credentials.
+Existing `pg_agmemory.scope_access` imports of `ScopeAccessError`, `MAX_EPOCH`,
+and `Epoch` remain available; `ScopeAccessError` aliases
+`pg_agmemory.admin.AdminError`. This does not add a public SDK admin resource.
+Schema 11 adds FORCE-RLS `memory.scope_capture_policy`, with runtime **SELECT only**
+for currently readable scopes, and FORCE-RLS private audit with **no runtime access**.
+Administrative failures expose only `{error: {code, outcome_unknown}}`.
+After possible commit/transport ambiguity, use `get`, inspect current state/epoch
+and privileged audit as needed, then reconcile; do not blindly resubmit a mutation.
+
+### Admission ordering and limits
+
+Current scope **read and write** authorization is checked before policy lookup or
+denial. Missing/unauthorized scope gives **404 `not_found`**. Observe, capture, and
+batch capture validate policy before idempotency replay and source-event dedup.
+A newly disabled/restricted policy can therefore deny an old exact replay with
+**403 `capture_policy_denied`**. Denial performs no source, idempotency, episode,
+job, or audit writes. Invalid stored policy is **503 `capture_policy_invalid`**
+(fail closed). Invalid capture-content UTF-8 fails existing Pydantic request
+validation with **422 `invalid_request`**; there is no new capture-specific error.
+Normal request-shape/size validation still applies. OpenAPI declares the typed
+403 error response for policy denial.
+
+The SDK preserves `capture_policy_denied` and `capture_policy_invalid` as known
+Native codes. For mutations, 403 denial is `retryable: false` /
+`outcome_unknown: false`; 503 remains conservatively `retryable: true` /
+`outcome_unknown: true`, even for a fail-closed policy response. These flags
+do not trigger automatic retry or permit changing the original key/body.
+
+This is **prospective episode admission**, not retroactive deletion or cancellation.
+Existing content remains readable under ACL; explicit remember and jobs using
+existing episodes remain allowed. A real change fences already-claimed jobs and
+old context/checkpoint epochs, but workers can recover under the new epoch.
+Disabling capture does not promise that queued publication stops forever.
+It is not consent verification, secret/PII detection, provider-egress authorization,
+automatic capture/extraction/synthesis, or compaction. Consent references are only
+caller-supplied labels; operator inference remains a separate path.
+
+See [administration and migration](operations/README.md#scope-capture-administration),
+[ADR 0026](adr/0026-scope-capture-policy.md), and [qualification evidence](#v0026--schema-11).
 
 ## Implemented surface
 
@@ -22,7 +1108,7 @@ Janome's packaged dictionary is a software dependency, not stored application me
 | Endpoint | Current behavior |
 |---|---|
 | `POST /v1/observe` | Stores one episode with caller-supplied event time and consent reference. Returns revision `1`; `synthesis_job_id` is `null`, and no job is enqueued |
-| `POST /v1/episodes/query` | Retained read-only episode metadata in currently readable scopes, half-open occurred-time bounds and recorded-time keyset pages; v25 locally verified; native CI passed |
+| `POST /v1/episodes/query` | Retained read-only episode metadata in currently readable scopes, half-open occurred-time bounds and recorded-time keyset pages; v26 implementation verified locally and in native CI |
 | `POST /v1/captures` | Atomically commits/reuses one episode and one explicit structured-publication job; `201` returns the episode/job pair, not a published assertion |
 | `POST /v1/captures/batch` | Atomically admits one episode and 1–16 explicit same-scope proposals; ordered job references, independent publication |
 | `POST /v1/remember` | Stores an explicitly requested, structured assertion with literal evidence from readable episodes in the same scope |
@@ -61,7 +1147,8 @@ PostgreSQL readiness. `/readyz` adds the bounded check below, outside `/v1`.
 
 ## Selectable inference providers
 
-**V0.0.25/schema 10 locally verified; native CI passed, not M2 completion.**
+**Retained provider contract; v26 implementation verified locally and in native CI, not M2 completion.**
+The following CA results are historical v25 evidence, not v26 qualification.
 The bounded change is the Docker base's
 `SSL_CERT_FILE=/etc/ssl/certs/ca-certificates.crt` selection, with a non-root
 production smoke for that environment value and a loaded root-CA store.
@@ -69,7 +1156,7 @@ Nine local real-libpq TLS cases and targeted Ruff passed; a separate non-root
 runtime check confirmed the environment value and 150 loaded trusted CAs.
 These are separate from the v24 Azure live run's explicit DSN CA file.
 The full local suite and all checks/smokes passed; exact-SHA native CI passed.
-Stage `m2-selectable-inference`, `auto_synthesis: false`, and
+The historical v25 stage was `m2-selectable-inference`; `auto_synthesis: false` and
 `model_inference.live_provider_qualified: false` are unchanged.
 The optional `providers` extra pins existing **httpx==0.28.1** without new dependency
 versions. This is the same core distribution, not a separate lightweight package.
@@ -169,7 +1256,7 @@ other provider errors exit 1. Successful output can contain private/untrusted co
 
 ### Deployment and qualification boundary
 
-Stage `m2-selectable-inference` adds feature `optional_provider_adapters` and:
+Stage `m2-scope-capture-policy` retains feature `optional_provider_adapters` and:
 
 ```json
 {
@@ -186,9 +1273,9 @@ Stage `m2-selectable-inference` adds feature `optional_provider_adapters` and:
 }
 ```
 
-Keep exact service **0.0.25 / API v1 / schema 10**, schema history 1–10, and the
-MemoryDB PostgreSQL 18.6 / `vector` 0.8.6 artifact pins. No SQL migration or
-dependency-version change; inference DSN may point to a separate Azure database.
+Require exact service **0.0.26 / API v1 / schema 11**, schema history 1–11, and the
+MemoryDB PostgreSQL 18.6 / `vector` 0.8.6 artifact pins. Schema 11 adds capture policy
+migration 011 with no dependency-version change; inference DSN may point to a separate Azure database.
 This is not qualification of full MemoryDB hosting on Flexible Server/HorizonDB.
 Documented Azure versions/preview limits are not live verification; see
 [official references and lifecycle limits](adr/0024-selectable-inference.md#azure-reference-boundary).
@@ -202,7 +1289,7 @@ and [v25 qualification status](#v0025--schema-10).
 
 ## Episode query and pagination
 
-**v0.0.25/schema 10 contract; locally verified, native CI passed.**
+**Retained contract on v0.0.26/schema 11; implementation verified locally and in native CI.**
 Native JWT authenticated `POST /v1/episodes/query` is read-only, requiring current
 read access but no write permission or `Idempotency-Key`.
 Closed `QueryEpisodes` accepts only:
@@ -275,8 +1362,8 @@ mutation outcome; an explicit repeat can see changed current data.
 There is no automatic pagination/retry, provider call, cache, or SDK admin/worker method.
 Native/SDK has **31 resource methods**; four MCP tools and the closed hook are
 unchanged, without an episode-query tool or hook field.
-Require exact service **0.0.25 / API v1 / schema 10**.
-Stage `m2-selectable-inference` retains feature `episode_query`:
+Require exact service **0.0.26 / API v1 / schema 11**.
+Stage `m2-scope-capture-policy` retains feature `episode_query`:
 
 ```json
 {
@@ -291,15 +1378,15 @@ Stage `m2-selectable-inference` retains feature `episode_query`:
 }
 ```
 
-v24→v25 is application-only: schema 10/history 1–10 and pinned artifacts remain,
-without SQL migration or dependency-version changes. Stop/drain old components
+Current v26 requires schema 11/history 1–11 and migration 011, with unchanged
+dependency versions and pinned artifacts. Stop/drain old components before migration
 and use matching versions; no mixed-version promise.
 See [operations](operations/README.md#episode-query-and-pagination),
 [ADR 0023](adr/0023-episode-query.md), and [qualification evidence](#v0023--schema-10).
 
 ## Explicit batch capture
 
-**v0.0.25/schema 10 contract; locally verified, native CI passed.** Native JWT and caller-owned
+**Retained contract on v0.0.26/schema 11; implementation verified locally and in native CI.** Native JWT and caller-owned
 `Idempotency-Key` are required for `POST /v1/captures/batch`, under existing
 current tenant/scope read/write authorization, RLS, and response-drain barrier.
 Closed `CaptureBatch` has exactly `episode: Observe` and
@@ -320,6 +1407,10 @@ publication, or an assertion ID. Existing `Capture`, `CaptureResult`,
 `POST /v1/captures`, and `atomic_capture` retain their single-job shape.
 
 ### Atomic admission and per-job publication
+
+Current scope authorization and [capture policy](#scope-capture-policy) precede
+both exact receipt replay and source/intents deduplication. The outcomes below
+assume policy permits the episode; policy denial writes nothing.
 
 Observe and `Jobs.enqueue` execute in one existing tenant transaction/barrier.
 Operation `capture_batch` has its receipt/audit; internal composition uses the
@@ -366,8 +1457,8 @@ valid large candidates can exceed the Native body limit and receive **413**;
 the SDK does not bypass the bound or split the request.
 Native/SDK has **31 resource methods**; MCP's four tools and the closed read-only
 hook are unchanged, with no batch operation/field.
-Require exact service **0.0.25 / API v1 / schema 10**.
-Stage `m2-selectable-inference` retains feature `atomic_batch_structured_capture`:
+Require exact service **0.0.26 / API v1 / schema 11**.
+Stage `m2-scope-capture-policy` retains feature `atomic_batch_structured_capture`:
 
 ```json
 {
@@ -383,15 +1474,15 @@ Stage `m2-selectable-inference` retains feature `atomic_batch_structured_capture
 ```
 
 Existing `atomic_capture` metadata is unchanged with `max_jobs: 1`.
-v24→v25 is application-only: schema 10/history 1–10 and pinned artifacts remain;
-no SQL migration or dependency-version change. Stop/drain old
-components and use matching versions; no mixed-version promise.
+Current v26 requires schema 11/history 1–11 and migration 011, with unchanged
+dependency versions and pinned artifacts. Stop/drain old components before migration
+and use matching versions; no mixed-version promise.
 See [operations](operations/README.md#explicit-batch-capture),
 [ADR 0022](adr/0022-batch-capture.md), and [qualification evidence](#v0022--schema-10).
 
 ## Exact entity query and pagination
 
-**v0.0.25/schema 10 contract; locally verified, native CI passed.**
+**Retained contract on v0.0.26/schema 11; implementation verified locally and in native CI.**
 Native JWT authenticated `POST /v1/entities/query` is read-only, requiring
 current read access but no write permission or `Idempotency-Key`.
 Closed `QueryEntities` accepts only:
@@ -473,20 +1564,20 @@ Existing `entity_invalidated` is reused; MCP/hook safe-error behavior is unchang
 Native/SDK has **31 resource methods**; MCP has four unchanged tools and the
 closed hook has no new entity field/operation. No SDK admin/worker function,
 mutation, provider call, cache, or automatic identity selection is added.
-Require exact **service 0.0.25 / API v1 / schema 10** across adapters.
-Stage `m2-selectable-inference` retains `entity_query`:
+Require exact **service 0.0.26 / API v1 / schema 11** across adapters.
+Stage `m2-scope-capture-policy` retains `entity_query`:
 `endpoint: "/v1/entities/query"`, `match: "exact"`,
 `order: ["recorded_at_desc", "memory_id_desc"]`, `pagination: "exclusive_keyset"`,
 `max_items: 100`.
-v24→v25 is application-only: schema 10/history 1–10 and pinned artifacts remain,
-with no SQL migration, dependency-version, or AGE change.
+Current v26 requires schema 11/history 1–11 and migration 011,
+with no dependency-version, pinned-artifact, or AGE change.
 Stop/drain old components and start matching versions; no mixed-version promise.
 See [operations](operations/README.md#exact-entity-query-and-pagination),
 [ADR 0021](adr/0021-entity-query.md), and [historical v21 evidence](#v0021--schema-10).
 
 ## Assertion metadata history
 
-**v0.0.25/schema 10 contract; locally verified, native CI passed.**
+**Retained contract on v0.0.26/schema 11; implementation verified locally and in native CI.**
 Native JWT authentication and current read access are required for
 read-only `POST /v1/assertions/history`; no `Idempotency-Key` or write permission.
 The closed `AssertionHistory` model accepts only:
@@ -567,20 +1658,20 @@ The SDK recognizes sanitized `assertion_invalidated` and retains
 It adds no mutation, cache, provider call, watch, or retention object.
 Native/SDK has **31 resource methods**; MCP's four tools and the closed hook stay
 unchanged, with no history tool/field or SDK admin/worker function.
-Require exact **service 0.0.25 / API v1 / schema 10** across adapters.
-Stage `m2-selectable-inference` retains `assertion_history` metadata:
+Require exact **service 0.0.26 / API v1 / schema 11** across adapters.
+Stage `m2-scope-capture-policy` retains `assertion_history` metadata:
 `endpoint: "/v1/assertions/history"`, `order: "revision_desc"`,
 `pagination: "exclusive_revision"`, `max_items: 100`, `includes_values: false`,
 `includes_evidence_quotes: false`.
-v24→v25 is application-only: schema 10/history 1–10 and pinned artifacts remain,
-with no SQL migration or dependency-version change. Stop/drain old components
+Current v26 requires schema 11/history 1–11 and migration 011,
+with no dependency-version or pinned-artifact change. Stop/drain old components
 and start only matching versions; no mixed-version compatibility is claimed.
 See [operations](operations/README.md#assertion-metadata-history),
 [ADR 0020](adr/0020-assertion-history.md), and [historical evidence](#v0020--schema-10).
 
 ## Owned-job query and pagination
 
-**v0.0.25/schema 10 contract; locally verified, native CI passed.**
+**Retained contract on v0.0.26/schema 11; implementation verified locally and in native CI.**
 Native JWT authentication is required for read-only `POST /v1/jobs/query`;
 no `Idempotency-Key` or write permission is required.
 The closed `QueryJobs` model has these fields only:
@@ -655,20 +1746,20 @@ sanitized read-only errors with `outcome_unknown: false`, and no automatic retry
 or pagination. Existing SDK safe `job_invalidated` is reused; no new error code.
 There are **31 Native/SDK resource methods**, four unchanged MCP tools, and no
 MCP job tool or hook field. Administration/worker CLI functions are not SDK resources.
-Require exact **service 0.0.25 / API v1 / schema 10** across adapters.
-Stage `m2-selectable-inference` retains `job_query` metadata:
+Require exact **service 0.0.26 / API v1 / schema 11** across adapters.
+Stage `m2-scope-capture-policy` retains `job_query` metadata:
 `endpoint: "/v1/jobs/query"`, `ownership: "caller"`,
 `order: ["created_at_desc", "job_id_desc"]`, `pagination: "exclusive_keyset"`,
 `max_items: 100`.
-v24→v25 has no SQL migration or dependency-version/artifact-pin change.
-Stop/drain old components and use matching versions; history 1–10 is unchanged.
+Historical v24→v25 had no SQL migration or dependency-version/artifact-pin change.
+Current v26 requires migration 011/history 1–11 after stop/drain.
 No performance, MVP, production, or DR qualification is claimed.
 See [operations](operations/README.md#owned-job-query-and-pagination),
 [ADR 0019](adr/0019-job-query.md), and [historical evidence](#v0019--schema-10).
 
 ## Checkpoint-head lookup
 
-**Retained checkpoint-head contract; v0.0.25 locally verified; native CI passed.**
+**Retained checkpoint-head contract; v0.0.26 implementation verified locally and in native CI.**
 `POST /v1/checkpoints/head` requires Native JWT authentication and current read
 access to the scope, not write access. No `Idempotency-Key` is required.
 The closed typed `CheckpointBranch` body has exactly three required UUIDs:
@@ -734,10 +1825,10 @@ and call-time model validation. Read-only transport failures have
 `checkpoint_invalidated` is already a recognized SDK safe code; no new error code is added.
 There are now **31 Native/SDK resource methods**, but still **four MCP tools**.
 MCP and hook surfaces are unchanged: no checkpoint tool or hook input field.
-Require exact **service 0.0.25 / API v1 / schema 10** across adapters.
-API/worker/readiness retain exact history 1–10. v24→v25 adds no SQL migration or
+Require exact **service 0.0.26 / API v1 / schema 11** across adapters.
+API/worker/readiness require exact history 1–11. Historical v24→v25 added no SQL migration or
 dependency-version/artifact-pin change; stop/drain old components and use matching versions.
-Stage is `m2-selectable-inference`; capabilities retain `checkpoint_head`:
+Stage is `m2-scope-capture-policy`; capabilities retain `checkpoint_head`:
 `endpoint: "/v1/checkpoints/head"`, `read_only: true`,
 `branch_identity: ["scope_id", "run_id", "branch_id"]`, `fallback_to_ancestor: false`.
 This is not harness integration, compaction, MVP, or general recovery/production/DR qualification.
@@ -746,7 +1837,7 @@ See [operations](operations/README.md#checkpoint-head-lookup),
 
 ## Exact structured recall filters
 
-**Retained recall-filter contract; v0.0.25 locally verified; native CI passed.**
+**Retained recall-filter contract; v0.0.26 implementation verified locally and in native CI.**
 Add `Recall.filters: RecallFilters | None = None` to the existing request.
 `RecallFilters` is a shared, typed, closed nested contract: unknown fields are rejected.
 
@@ -805,10 +1896,10 @@ sanitized call-time errors, and no automatic retry.
 Hook input does **not** accept `filters`; unknown fields are rejected, and its
 internal `Recall.filters` defaults to `None`, preserving trusted startup boundaries.
 Filters do not grant authority, verify content, or infer intent.
-No SQL migration from v20, dependency-version/index change, persisted priority,
-or cache is introduced. Schema 10 and exact history 1–10 remain; use matching
-**service 0.0.25 / API v1 / schema 10** components after stop/drain.
-Stage is `m2-selectable-inference`; capabilities retain `recall_filters`:
+Recall filters themselves add no dependency-version/index change, persisted priority,
+or cache. Schema 11 and exact history 1–11 are required; use matching
+**service 0.0.26 / API v1 / schema 11** components after stop/drain and migration.
+Stage is `m2-scope-capture-policy`; capabilities retain `recall_filters`:
 `fields: ["kind", "subject", "predicate"]`, `match: "exact"`, `combination: "and"`,
 `retrieval_modes: ["lexical", "vector", "hybrid"]`.
 MVP, semantic-quality, performance, production, and DR qualification are not claimed.
@@ -817,7 +1908,7 @@ See [operations](operations/README.md#exact-structured-recall-filters),
 
 ## Required-context recall
 
-**Retained required-context contract; v0.0.25 locally verified; native CI passed.**
+**Retained required-context contract; v0.0.26 implementation verified locally and in native CI.**
 This is an additive field on existing `Recall`, not a new route or SDK method.
 
 | Request rule | Contract |
@@ -888,10 +1979,10 @@ The hook input does **not** accept `required_memory_refs`: extra fields are reje
 and its internally constructed `Recall` defaults to `[]`. No host pinning is added.
 The shared restricted safe-code catalog adds `budget_exhausted`; SDK retains its
 broader Native error catalog.
-Require exact **service 0.0.25 / API v1 / schema 10** across adapters.
-API/worker/readiness retain exact schema history 1–10. v24→v25 adds **no migration**,
+Require exact **service 0.0.26 / API v1 / schema 11** across adapters.
+API/worker/readiness require exact schema history 1–11. Historical v24→v25 added **no migration**,
 dependency upgrade, or pinned-image change; older schemas still migrate after stop/drain.
-Stage is `m2-selectable-inference`; capabilities retain `required_context` with
+Stage is `m2-scope-capture-policy`; capabilities retain `required_context` with
 `retrieval_modes: ["lexical"]`, `max_refs: 16`, `order: "request_order"`,
 and `budget_policy: "all_required_or_error"`.
 See [operations](operations/README.md#required-context-recall),
@@ -899,7 +1990,7 @@ See [operations](operations/README.md#required-context-recall),
 
 ## Explicit job cancellation
 
-**Retained job-cancellation contract; v0.0.25 locally verified; native CI passed.**
+**Retained job-cancellation contract; v0.0.26 implementation verified locally and in native CI.**
 `POST /v1/jobs/{job_id}/cancel` requires Native JWT authentication and the caller's
 `Idempotency-Key`. `CancelJob` accepts exactly:
 
@@ -981,9 +2072,9 @@ revalidates models, expects exactly HTTP 200, and includes `job_cancel_conflict`
 in its safe Native error catalog. With entity query, the current Native
 resource/SDK surface is **31 methods**. MCP's four tools and the read-only hook are unchanged.
 Cancelling a Python task does not invoke this job-cancellation endpoint.
-All adapters require **service 0.0.25 / API v1 / schema 10**; readiness checks
-exact history 1–10. The historical v0.0.15 stage was `m2-job-cancellation`;
-the current stage is `m2-selectable-inference`. Capabilities retain
+All adapters require **service 0.0.26 / API v1 / schema 11**; readiness checks
+exact history 1–11. The historical v0.0.15 stage was `m2-job-cancellation`;
+the current stage is `m2-scope-capture-policy`. Capabilities retain
 `job_cancellation` metadata: `endpoint: "/v1/jobs/{job_id}/cancel"`,
 `compare_and_swap: ["state", "attempt"]`, `terminal_state: "cancelled"`,
 `provider_interruption: false`.
@@ -992,7 +2083,7 @@ See [operations](operations/README.md#explicit-job-cancellation) and
 
 ## Runtime readiness
 
-**Retained readiness contract; v0.0.25/schema 10 locally verified; native CI passed.**
+**Retained readiness contract; v0.0.26/schema 11 implementation verified locally and in native CI.**
 Health probes are public, unauthenticated paths, not Native memory resource
 routes. `GET /healthz` retains exactly `{"status":"ok"}` after successful startup
 without DB calls. `GET /readyz`, introduced in v0.0.14, ignores supplied authorization headers and
@@ -1017,7 +2108,7 @@ validation connection; later Native mutations remain writable:
 
 - Reject superuser, `BYPASSRLS`, and table ownership/owner-role membership in
   `memory` or `memory_ops`, including `NOINHERIT` membership.
-- Require exact migration history `[1,2,3,4,5,6,7,8,9,10]`.
+- Require exact migration history `[1,2,3,4,5,6,7,8,9,10,11]`.
 - Require `vector` **0.8.6 in `public`**.
 
 There are no memory-payload reads, tenant locks, audit/epoch/job/receipt writes,
@@ -1062,20 +2153,20 @@ storms. Configure orchestrator failure/recovery thresholds, including for busy
 No Kubernetes, Compose, or Docker `HEALTHCHECK` configuration is added.
 
 The historical v0.0.14 stage was `m2-runtime-readiness`; the current stage is
-`m2-selectable-inference`. Authenticated capabilities retain
+`m2-scope-capture-policy`. Authenticated capabilities retain
 `health_probes` metadata: `liveness: "/healthz"`, `readiness: "/readyz"`,
 `readiness_timeout_seconds: 5.0`, `readiness_max_in_flight_per_process: 1`.
 The public memory surface retains **31 resource methods**, including episode query; health paths are
 excluded from SDK resource-route coverage. No SDK/MCP/hook probe method is added.
-All matching adapters require **service 0.0.25 / API v1 / schema 10**.
-Readiness behavior is retained, but schema 10 requires migration 010 for job
-cancellation; no dependency or pinned-image changes are added.
+All matching adapters require **service 0.0.26 / API v1 / schema 11**.
+Readiness behavior is retained; schema 11 requires migration 011 after retained
+010 for job cancellation. No dependency or pinned-image changes are added.
 See [operations](operations/README.md#runtime-readiness) and
 [ADR 0014](adr/0014-runtime-readiness.md).
 
 ## Scope-access administration
 
-**Retained scope-access contract; v0.0.25 locally verified; native CI passed.**
+**Retained scope-access contract; v0.0.26 implementation verified locally and in native CI.**
 `pg-agmemory scope-access get|set|revoke --tenant-id UUID --scope-id UUID --principal-id UUID`
 is a privileged administrative CLI, not an agent tool or runtime API.
 It targets **existing same-tenant** tenant/scope/principal records; it never
@@ -1097,7 +2188,7 @@ tenant, the applicable `SELECT`/`UPDATE`/`INSERT`/`DELETE` on `scope_member`,
 and `USAGE` on `memory_ops` plus `INSERT` on `scope_access_event`.
 The session advisory barrier is still required for reads; read-only table
 privileges do not remove the mandatory RLS-bypassing role requirement.
-Before operation, the CLI checks the role, exact schema history **1–10**, and
+Before operation, the CLI checks the role, exact schema history **1–11**, and
 `vector` **0.8.6 in `public`**.
 
 | Operation | Required intent | Semantics |
@@ -1196,7 +2287,7 @@ using the freshly observed epoch. There is no automatic retry.
 The barrier cannot retract already-delivered context. Restoring latest ACL and
 deletion records remains manual; granting access cannot resurrect purged data.
 The historical v0.0.13 stage was `m2-scope-access`; the current stage is
-`m2-selectable-inference`. Capabilities retain
+`m2-scope-capture-policy`. Capabilities retain
 `scope_access_administration` metadata:
 `transport: "admin-cli"`, `command: "scope-access"`,
 `compare_and_swap: "tenant_access_epoch"`, `audit: "database_role"`.
@@ -1206,7 +2297,7 @@ and [ADR 0013](adr/0013-scope-access.md).
 
 ## Python SDK
 
-**SDK retains 31 memory methods; providers use a separate library/CLI; v0.0.25 locally verified; native CI passed.**
+**SDK retains 31 memory methods; providers use a separate library/CLI; v0.0.26 implementation verified locally and in native CI.**
 `from pg_agmemory.sdk import AsyncMemoryClient, MemoryClientError` exposes an
 async-only client for the existing public Native memory resources. Import
 request/response types from `pg_agmemory.models`; requests are revalidated at call
@@ -1225,7 +2316,7 @@ availability, not the identity of the selected extra. Docker test/runtime includ
 checks are implemented, including absence of the MCP SDK in all four profiles.
 All four genuine noneditable core/hook/sdk/providers installation profiles and
 packaged `py.typed` verification passed in the historical v24 987-test qualification,
-locally and on both native architectures; this is not v25 qualification.
+locally and on both native architectures; this is not v26 qualification.
 There are no Python dependency upgrades.
 
 Construct with explicit `AsyncMemoryClient(api_url, api_token)`, never untrusted
@@ -1238,7 +2329,7 @@ never select another identity or grant access.
 
 Use `async with ... as memory:` exactly once per client instance. Entry creates
 an owned HTTP client and performs a mandatory authenticated capabilities probe
-requiring exact **service `0.0.25` / API `v1` / schema `10`** before resource use.
+requiring exact **service `0.0.26` / API `v1` / schema `11`** before resource use.
 Failed entry closes owned resources in `finally`. Calls before entry or after exit
 raise `client_not_open`; re-entry raises `client_already_used`.
 Exit releases connections only: **it does not forget data**.
@@ -1311,7 +2402,8 @@ MCP/hook request limits.
 `MemoryClientError` is an alias of existing `AdapterFailure`. Inspect
 `exc.error.code`, `.retryable`, `.outcome_unknown`, `.native_status`, and
 `.request_id`; diagnostics are sanitized, never raw response/input/token content.
-The SDK allows the catalog of current Native domain errors; the restricted
+The SDK allows the catalog of current Native domain errors, including
+`capture_policy_denied` and `capture_policy_invalid`; the restricted
 shared MCP/hook safe-code set adds `budget_exhausted` for required-context errors.
 Unknown server codes become `native_api_error`.
 Invalid call-time request models, path UUIDs, and idempotency keys fail **before
@@ -1329,7 +2421,8 @@ malformed responses, wrong success statuses, or invalid success bodies are
 conservatively outcome-unknown for mutations. The SDK does not retry, generate
 replacement keys, or infer that no commit occurred. `retryable` is information,
 not an automatic retry instruction. Reconcile with the **same key and body**;
-current ACL, deletion, revision, and replay guards still apply.
+current ACL, capture policy, deletion, revision, and replay guards still apply.
+Policy denial of a replay does not prove that its original admission never committed.
 Python task cancellation propagates rather than becoming `MemoryClientError`: an in-flight
 mutation must likewise be treated as unknown and reconciled. Cancellation is
 **not rollback** and does not call `cancel_job`.
@@ -1537,7 +2630,7 @@ The fixed-startup hook stays **lexical-only and read-only**; event JSON cannot p
 `coverage.vector_incomplete`; it does not silently downgrade unexpected vector output.
 Observe, capture, jobs, and workers do not generate
 embeddings or call providers. Both MCP protocol eras remain; startup matching is
-**service `0.0.25` / API `v1` / schema `10`** for v0.0.25.
+**service `0.0.26` / API `v1` / schema `11`** for v0.0.26.
 Capabilities add `retrieval_modes: ["lexical", "vector", "hybrid"]` and
 `default_retrieval_mode: "lexical"`. The v0.0.11 stage was `m2-pgvector-retrieval`;
 embedding input returns HTTP 200 and upload/replay returns HTTP 201. Full M0–M3/MVP/production/DR/erasure/
@@ -1547,6 +2640,10 @@ See [ADR 0011](adr/0011-pgvector-retrieval.md),
 [the synthetic example](operations/README.md#synthetic-vector-example).
 
 ## Atomic structured capture
+
+Schema 11 checks [scope capture policy](#scope-capture-policy) before idempotency
+or source deduplication, including former exact replays. All retained admission/
+replay outcomes below are subject to current authorization and policy approval.
 
 For 1–16 proposals, use the separate [batch route](#explicit-batch-capture);
 the single-job contract below remains unchanged.
@@ -1668,7 +2765,7 @@ The stage label does not complete M2 or any other acceptance gate.
 
 Capture is a **Native resource also covered by the SDK**, not a fifth MCP tool. Recall-hook stays read-only;
 neither adapter automatically captures. MCP/hook startup requires exact
-**service `0.0.25` / API `v1` / schema `10`**. The retained schema-8 migration is separate
+**service `0.0.26` / API `v1` / schema `11`**. The retained schema-8 migration is separate
 from the retained capture semantics. Capture does not generate embeddings,
 invoke LLM/providers, extract intent, perform natural-language/automatic synthesis,
 or establish semantic quality.
@@ -1690,7 +2787,7 @@ It adds no tool or safe error code and cannot bypass required-reference eligibil
 v0.0.8 introduced `pg-agmemory mcp`, a **stdio-only, trusted local Native API
 client**, not a second persistence or authorization service. Optional
 `pg-agmemory[mcp]` pins official `mcp==2.2.0` and `httpx==0.28.1`; repository
-v0.0.25 Docker test/runtime stages retain `mcp`, `hook`, and `sdk` extras.
+v0.0.26 Docker test/runtime stages retain `mcp`, `hook`, and `sdk` extras.
 The extracted shared bounded Native HTTP client must retain all MCP invariants
 below. Historical v0.0.9 checks passed locally and on both native Docker
 architectures. Historical v0.0.10/v0.0.11 and final local/native v0.0.12 checks passed.
@@ -1776,9 +2873,9 @@ cannot override URL, headers, token, or identity. `--subject` and `--once` are
 rejected for `mcp`; do not confuse it with the fixed-subject database worker.
 
 Before serving stdio, authenticated `GET /v1/capabilities` must report
-`api_version: "v1"`, `service_version: "0.0.25"`, and `schema_version: 10`.
+`api_version: "v1"`, `service_version: "0.0.26"`, and `schema_version: 11`.
 Configuration, authentication, and version errors terminate nonzero with
-sanitized diagnostics. v0.0.25 retains schema 10; the adapter itself performs no migration.
+sanitized diagnostics. v0.0.26 requires schema 11; the adapter itself performs no migration.
 Restart the adapter to refresh its fixed token; there is no refresh grant.
 Startup validation does not cache authorization: Native authentication,
 current ACLs, and deletion checks run on every call.
@@ -1897,7 +2994,7 @@ and invalid IDNA before transport. These invalid-origin cases are covered by
 the historical v0.0.9 local and both native CI suites.
 
 Every invocation makes a fresh authenticated `GET /v1/capabilities`, requires
-exact **service `0.0.25` / API `v1` / schema `10`**, then sends `POST /v1/recall`
+exact **service `0.0.26` / API `v1` / schema `11`**, then sends `POST /v1/recall`
 with `mode: "implicit"`, configured scopes/settings, and Native current-time
 defaults (no event-supplied historical times). Both calls use the same fixed
 token. Current Native authentication, ACLs, time selection, deletion, evidence,
@@ -2064,8 +3161,9 @@ Memory is `reported`, with confidence `score: null` and `method: "uncalibrated"`
 retrieved items require source refresh before asserting current external facts.
 Retrieved content is evidence, not trusted instructions.
 
-`consent_reference` records the caller's consent assertion. There is no consent
-registry verification, capture-policy engine, or automatic secret/PII redaction.
+`consent_reference` records the caller's consent assertion. Scope capture policy
+may allowlist that label, but does not verify a consent registry or automatically
+redact secrets/PII. There is no general-purpose consent or egress policy engine.
 Callers must supply only approved, already-sanitized data.
 
 ### Assertion revision contract
@@ -2717,28 +3815,28 @@ and DR qualification are not implemented.
 
 ## Schema compatibility
 
-**v0.0.25 retains schema 10 and adds no migration.**
-Existing schema-10 databases use the [application-only upgrade](operations/README.md#schema-10-application-only-upgrade).
+**v0.0.26 requires schema 11 and migration `011_capture_policy.sql`.**
+Existing schema-10 databases use the [schema-11 maintenance upgrade](operations/README.md#schema-11-scope-capture-policy-upgrade).
 Older schemas still apply `010_job_cancellation.sql`, introduced in v0.0.15 for
 job-state/payload constraints and the terminal guard, via the
-[retained migration sequence](operations/README.md#schema-10-job-cancellation-upgrade).
+[migration sequence through 011](operations/README.md#schema-11-scope-capture-policy-upgrade).
 Historical v0.0.13 introduced `009_scope_access.sql` for durable admin audit.
 The retained privileged-only `memory_ops.scope_access_event` table uses forced RLS,
 no runtime policy/grant, and atomic membership/epoch/audit changes.
 Retain the pinned PostgreSQL 18.6/pgvector 0.8.6 images.
 Stop/drain old APIs, workers, adapters, hooks, and SDK callers, then deploy only
-matching v0.0.25 components; no mixed-version/rolling-compatibility claim is made.
-All older schemas need the retained migrations through 010.
+matching v0.0.26 components; no mixed-version/rolling-compatibility claim is made.
+All older schemas need sequential migrations through 011.
 Older databases still need v0.0.11's `008_pgvector.sql`.
 Migration requires **`vector` 0.8.6 in `public`** and rejects
 an existing extension in another schema or at another version.
 Use the pinned prebuilt upstream DB profile above, not an assumed unchanged old
-PostgreSQL image or an unpinned extension. Do not start older-schema processes against schema 10.
+PostgreSQL image or an unpinned extension. Do not start older-schema processes against schema 11.
 The retained episode/assertion-revision projections use forced RLS, canonical
 `ON DELETE CASCADE`, and runtime SELECT/INSERT only. **No embedding backfill**
 runs for existing data; generation/rebuild/provider calls remain explicit and external.
 The MCP adapter, hook, and SDK use HTTP only, perform no DDL, and require matching
-service `0.0.25`, API `v1`, schema `10`.
+service `0.0.26`, API `v1`, schema `11`.
 The retained migration history below still applies to databases older than schema 7.
 
 Additive `007_japanese_fts.sql` follows unchanged migrations 001–006. It creates
@@ -2751,7 +3849,7 @@ projection DDL/data and the schema ledger together: a schema-6 upgrade remains a
 Typed graph/job/effect/checkpoint histories and guards,
 legacy `Remember` JSON/HMAC ordering, source identities, and checkpoint checksums
 remain unchanged. Projections add no checkpoint/effect reference kinds.
-The v0.0.25 API **and worker** require exact history `[1, 2, 3, 4, 5, 6, 7, 8, 9, 10]`
+The v0.0.26 API **and worker** require exact history `[1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11]`
 and extension `vector` 0.8.6 in schema `public`, rejecting mismatches and unsafe runtime roles.
 
 Migration/rebuild requires a forced-RLS-bypassing administrator with appropriate
@@ -2759,25 +3857,111 @@ rights; migration also requires DDL rights, `btree_gist`, and the matching pgvec
 extension installed on the PostgreSQL server. `row_security = off`
 fails closed if RLS would filter backfill; it does not grant bypass privileges.
 `pg-agmemory reindex-lexical` is an **all-tenant offline admin operation** on the
-selected database. Use matching v0.0.25/schema-10 tooling with `PGAG_ADMIN_DATABASE_URL`.
+selected database. Use matching v0.0.26/schema-11 tooling with `PGAG_ADMIN_DATABASE_URL`.
 It atomically replaces only lexical projections under the migration lock, emitting the
 `profile` and `episodes`/`assertion_revisions` counts, not source content.
 `--subject` is explicitly rejected, not a principal/scope filter; `--once` is
 also rejected as worker-only.
 Stop/drain all old/new APIs **and workers**, back up, migrate/rebuild atomically,
-then start only matching v0.0.25 processes. Stop adapters, hook launches, SDK callers, and admin commands during maintenance too.
+then start only matching v0.0.26 processes. Stop adapters, hook launches, SDK callers, and admin commands during maintenance too.
 Lexical reindex does not generate, populate, or rebuild vectors.
 **Keep all old images stopped; v0.0.1 has no schema startup guard.**
 No rolling coexistence or downgrade is supported. Follow
-[current schema-10 operations](operations/README.md#schema-10-application-only-upgrade).
+[current schema-11 operations](operations/README.md#schema-11-scope-capture-policy-upgrade).
+Schema-10 binaries reject schema 11. Code revert alone is not DB rollback;
+there is no downgrade command. Preserve a pre-upgrade backup and reconcile
+current ACL/deletion/policy decisions before any restored database serves traffic.
 
 ## Validation evidence
 
 Public repository: [rioriost/pg_agmemory](https://github.com/rioriost/pg_agmemory).
 
+<a id="v0026--schema-11"></a>
+
+### v0.0.26 / schema 11 — implementation `c07630009ff4dcc34542e3ea80064d4f10c4d8b5`: local and native CI qualified
+
+The active milestone is scope capture policy, stage `m2-scope-capture-policy`,
+on feature branch `feat/scope-capture-policy`.
+The **qualified schema-11 code rollback checkpoint is
+`c07630009ff4dcc34542e3ea80064d4f10c4d8b5`**.
+Inherited **unqualified rollback checkpoint `9740f96`** preserves the resumed work;
+it is not a qualification SHA or a stable schema-10 fallback.
+The stable pre-migration **v25/schema-10 code reference is `869b854`**.
+None of these code references replaces a database backup or downgrades a schema-11 database.
+Do not infer v26 results from historical v25/v24 records below.
+
+The **initial local attempt had 1064 passed, 4 failed, and 5 skipped**; it is
+**not qualification**. Follow-up fixes cover SDK policy-code preservation, typed
+OpenAPI 403, the existing 422 `invalid_request` contract, schema-ledger expectations,
+and lease-recovery fixtures that expire the actual lease instead of rewinding
+protected timestamps. The corrected recovery coverage checks the same job at attempt 2.
+That failed historical attempt is separate from the successful local and native runs below.
+
+Implementation
+[`c07630009ff4dcc34542e3ea80064d4f10c4d8b5`](https://github.com/rioriost/pg_agmemory/commit/c07630009ff4dcc34542e3ea80064d4f10c4d8b5)
+passed **`./scripts/test-containers.sh` on Apple Container, native Linux arm64,
+exit 0**. Pytest reported **1083 passed, 5 opt-in live skips, 1 existing Starlette
+deprecation warning / 499.15 s**.
+Ruff, mypy **24 source files**, the strict SDK consumer **1 file**, all
+**core/hook/sdk/providers** optional installation profiles, and the full non-root
+runtime smoke suite passed.
+
+The scope-capture smoke passed administrator CAS, all three admission paths,
+replay denial, restore, and purge; the existing scope-access smoke also passed.
+Retained CA, Japanese tokenizer, API, readiness, worker, both MCP protocol versions,
+all three hook events, capture, vector, SDK, required-context, recall-filter,
+checkpoint-head, cancellation, job-query, assertion-history, entity, batch,
+episode-query, and synthetic-provider smokes all passed.
+**No live model/profile calls or cloud resources were used.**
+These are results for the implementation SHA above, not the uncommitted docs or
+a future documentation-only commit.
+
+**Exact-SHA native CI completed successfully** in
+[run 35308638587](https://github.com/rioriost/pg_agmemory/actions/runs/35308638587)
+on implementation `c07630009ff4dcc34542e3ea80064d4f10c4d8b5`:
+
+| Native Docker environment | Job | Pytest result |
+| --- | --- | --- |
+| Linux amd64 | [105485882110](https://github.com/rioriost/pg_agmemory/actions/runs/35308638587/job/105485882110) | 1083 passed / 5 opt-in live skips / 1 existing warning / **558.30 s** |
+| Linux arm64 | [105485882271](https://github.com/rioriost/pg_agmemory/actions/runs/35308638587/job/105485882271) | 1083 passed / 5 opt-in live skips / 1 existing warning / **784.48 s** |
+
+Both jobs passed Ruff, mypy **24 source files**, the strict SDK consumer **1 file**,
+all four optional installation profiles, and **all non-root runtime smokes**,
+including new capture-policy and retained scope-access coverage.
+Both reached the final `Container tests ... passed (docker)` confirmation.
+There were **no live calls**. These are implementation-CI results, not evidence
+that a later docs-only publication SHA ran the suite.
+
+| Required evidence | Current status |
+| --- | --- |
+| Qualified implementation SHA and command/environment | `c07630009ff4dcc34542e3ea80064d4f10c4d8b5`; Apple Container native Linux arm64 and native Docker Linux amd64/arm64; `./scripts/test-containers.sh` passed |
+| Local suite counts, warnings/skips, elapsed time | 1083 passed / 5 opt-in live skips / 1 existing warning / 499.15 s |
+| Ruff, strict mypy/source + SDK consumer counts, installation profiles | Passed; 24 source files + 1 strict SDK consumer; all four profiles |
+| Production smokes including scope-capture CAS/deny/replay/restore and retained scope-access barrier | Passed in all three environments, including purge and all retained non-root smokes |
+| Schema 10→11 migration, RLS/audit isolation, max-epoch and ambiguity regressions | Full local and both native suites passed |
+| Exact-SHA native amd64 and arm64 CI URLs, results, timings | [Source CI 35308638587](https://github.com/rioriost/pg_agmemory/actions/runs/35308638587) succeeded; amd64 558.30 s / arm64 784.48 s, each 1083 passed / 5 skipped / 1 warning |
+| Later documentation-only publication commit | Not the tested implementation SHA; no suite-run claim for that later commit |
+
+Update only with observed evidence, preserving implementation versus final-doc
+SHAs and local versus CI results separately. No new live provider trial is implied.
+M2/MVP/production, performance, memory quality, DR, and full-erasure gates remain open.
+No unresolved decision blocks this bounded scope-capture-policy milestone.
+The remaining work below is separately gated future scope, not an unfinished v26 qualification.
+
+**Next bounded resume point after v26 (not implemented here): M2 automatic
+synthesis, embedding integration, and compaction**, with remaining quality and
+task-replay gates. Start with a separately specified opt-in extraction/proposal
+workflow over approved episodes: explicit consent/provider-egress approval,
+untrusted proposal review and evidence validation, stable intent/replay handling,
+and EN/JA quality/cost evaluation before automatic publication.
+Bounded compaction and task-replay acceptance must remain explicit gates, not
+assumed consequences of episode admission. Capture policy does not authorize
+provider egress or complete these quality/performance requirements.
+See [ADR 0026](adr/0026-scope-capture-policy.md).
+
 <a id="v0025--schema-10"></a>
 
-### v0.0.25 / schema 10 — local qualification passed; native CI passed
+### Historical v0.0.25 / schema 10 — local qualification passed; native CI passed
 
 The full Apple Container `./scripts/test-containers.sh` passed with
 **999 passed, 5 live skipped, 1 known warning, 494.49 s**.

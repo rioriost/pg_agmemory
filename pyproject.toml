@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "pg-agmemory"
-version = "0.0.25"
+version = "0.3.1"
 description = "PostgreSQL-backed agent memory with scoped evidence and deletion"
 readme = "README.md"
 requires-python = ">=3.12"
@@ -20,33 +20,29 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
-dev = ["httpx>=0.28,<1", "certifi>=2026.10.19", "pytest>=8.3,<10", "ruff>=0.11,<1", "mypy>=1.15,<2"]
-mcp = ["mcp==2.2.0", "opentelemetry-api>=1.45.2,<2", "httpx==0.28.1", "certifi>=2026.10.19"]
-hook = ["httpx==0.28.1", "certifi>=2026.10.19"]
-sdk = ["httpx==0.28.1", "certifi>=2026.10.19"]
-providers = ["httpx==0.28.1", "certifi>=2026.10.19"]
-
-[project.scripts]
-pg-agmemory = "pg_agmemory.cli:main"
+dev = ["certifi>=2026.10.19", "httpx>=0.28,<1", "pytest>=8.3,<10", "ruff>=0.11,<1", "mypy>=1.15,<2"]
+mcp = ["certifi>=2026.10.19", "mcp==2.2.0", "httpx==0.28.1", "opentelemetry-api>=1.45.2,<2"]
+hook = ["certifi>=2026.10.19", "httpx==0.28.1"]
+sdk = ["certifi>=2026.10.19", "httpx==0.28.1"]
+langgraph = [
+  "certifi>=2026.10.19",
+  "httpx==0.28.1",
+  "langgraph==1.2.11",
+  "langgraph-sdk>=0.4.6,<0.5",
+  "langsmith>=0.16.12,<1",
+]
+providers = ["certifi>=2026.10.19", "httpx==0.28.1"]
 
 [tool.uv]
 constraint-dependencies = [
   "certifi>=2026.10.19",
+  "langgraph-sdk>=0.4.6,<0.5",
+  "langsmith>=0.16.12,<1",
   "opentelemetry-api>=1.45.2,<2",
 ]
 
-[tool.uv.sources]
-pyjwt = { index = "pypi" }
-
-[[tool.uv.index]]
-name = "pypi"
-url = "https://pypi.org/simple"
-explicit = true
-
-[[tool.uv.index]]
-name = "packagefeedproxy"
-url = "https://packagefeedproxy.microsoft.io/pypi/simple"
-default = true
+[project.scripts]
+pg-agmemory = "pg_agmemory.cli:main"
 
 [tool.hatch.build.targets.wheel]
 packages = ["src/pg_agmemory"]

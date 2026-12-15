@@ -6,10 +6,247 @@
 is [`rioriost/pg_agmemory`](https://github.com/rioriost/pg_agmemory); the local checkout directory, Python package,
 and service are `pg_agmemory`. Run the commands below from that local checkout.
 
-**Current bounded milestone: v0.0.25/schema 10 CA-image fix and exact-profile live evidence.
-Full local qualification passed; exact-SHA native CI passed.
-Verified v0.0.24 and earlier results below are historical, not v0.0.25 qualification.
+**M4 integration pilot: v0.3.1 / API v1 / schema 21.** An administrator-only
+[source-access coordinator](docs/operations/README.md#m4-durable-source-access-coordinator)
+adds durable notification ordering and atomic read-lease updates. Duplicate
+notices cannot renew access; gaps fail closed. This requires migration 021 and
+matching components, including rebuilt graph artifacts before AGE reactivation.
+M4 is complete within its declared explicit-retention pilot; `v0.3.1` ships
+dependency-security updates without schema or runtime-contract changes.
+See the [release evidence and limits](docs/STATUS.md#m4-integration-pilot-v031).
+
+The [signed-notice receiver](docs/operations/README.md#signed-source-notice-receiver)
+verifies bounded RS256 deliveries against one operator-configured public key
+and source/reader mapping before calling the coordinator. It is a local
+administrator command, not a public webhook or independent source ACL check.
+
+The [dataset administrator](docs/operations/README.md#registered-dataset-readers)
+discovers up to 100 registered readers and atomically revokes their memberships
+using both an exact target-set digest and the tenant access epoch. It is an
+emergency operation, not a permanent dataset block, upstream deletion or purge.
+
+An optional LangGraph safe-boundary pilot uses the Native SDK
+for explicit capture, recall and typed checkpoint/restore. It is not a general
+LangGraph checkpointer and does not execute side effects.
+See the [pilot contract](docs/operations/README.md#m4-langgraph-safe-boundary-pilot).
+The next [external-source snapshot pilot](docs/operations/README.md#m4-external-source-snapshot-pilot)
+adds historical provenance envelopes and explicit partial capture outcomes,
+using dedicated scope leases and Native deletion rather than client-only access
+checks. [Planned source purge](docs/operations/README.md#planned-source-snapshot-purge)
+discovers the physical snapshot roots after terminal notices and capture
+shutdown, then deletes their Native provenance closure without replaying tools.
+The [M4 acceptance inventory](docs/PG_AGMEMORY_IMPLEMENTATION_PLAN.md#m4-explicit-retention-pilot-acceptance)
+defines the explicit-retention pilot. Source-specific production connectors,
+automatic shared-business retention and M5 HA/PITR remain outside this release.
+The published M3 release below remains unchanged.
+
+## M3 graph MVP: v0.2.0 / API v1 / schema 20
+
+**Memory infrastructure for agents and LLMs, not a judgment system.** This is the
+bounded graph MVP contract: canonical PostgreSQL data stays authoritative, SQL
+remains the default, and the separately pinned patched AGE backend is opt-in.
+The capability stage is `m3-graph-mvp`; use matching service, SDK, MCP, hook and
+worker versions. Promotion from 0.1.3 adds no migration or query behavior change.
+The source tag is published only after the frozen version passes native
+distribution, isolated recovery and its separately pinned graph resource run.
+
+Start with the [M3 deployment and upgrade contract](docs/operations/README.md#m3-graph-mvp-deployment)
+and [release evidence](docs/STATUS.md). The source release does not imply a
+hosted service, PyPI/registry image publication, production/HA/PITR certification,
+or a guarantee of a model's judgment. Earlier milestone sections below retain
+historical contracts and must not override this one.
+
+Isolated recovery can now explicitly accept an unchanged enabled AGE registry
+with `recovery-apply apply --isolated --disable-age-projection`. It verifies the
+signed latest state, atomically disables the projection and reports that
+intentional difference. Rebuild and publication remain separate explicit steps;
+there is no automatic reactivation or newer-generation import. No migration is
+added beyond schema 20. Canonical-only restores that deliberately omit the old
+physical projection require guarded `age-projection publish --rebuild-missing`.
+
+**Patched AGE is now an explicit optional graph backend.** `Dockerfile.age-patched`
+builds the exact source tree of local AGE commit
+`72707aab7ce982bf13cad3d102bd869dab07d64b`; it does not relabel the older rc0 build.
+After publishing a verified generation with `pg-agmemory age-projection publish`,
+set `PGAG_GRAPH_BACKEND=age` to use native bounded VLE at `/v1/graph/expand`.
+RLS, current canonical authority, ordering and budgets remain enforced.
+Missing/disabled/stale projections fail explicitly, never silently falling back.
+SQL remains the default and an explicit rollback selection.
+
+Upgrade requires stop/drain, migration 020 and matching components. Current
+artifacts use schema 20; schema-19 receipts remain readable but stale.
+See [patched AGE setup and recovery limits](docs/operations/README.md#patched-age-enabled-profile).
+The qualified warm graph recipe covers 12/64 visible nodes per scope, not the
+entire artifact maximum, concurrent writers, cold caches or a full-S co-resident
+corpus. Full AGE catalog round-trip remains excluded; canonical-only restoration
+followed by explicit projection rebuild is the supported AGE recovery mode.
+
+## Previous development checkpoint: v0.1.1 / schema 19
+
+M3 now adds **administrator-only graph-generation metadata**, not an enabled
+graph backend. `pg-agmemory graph-generation` records input fingerprints,
+generation lineage and artifact receipts using revision/input CAS. Receipts
+never verify an artifact or authorize serving. SQL remains the only active graph
+backend; the expensive fixed-hop candidate and unqualified native VLE remain off.
+Stop/drain before migration 019, deploy matching components and regenerate
+schema-19 recovery artifacts. See [generation operations](docs/operations/README.md#graph-generation-metadata-schema-19).
+M3 is incomplete; the published M2 rollback point remains tag `v0.1.0`.
+
+`pg-agmemory graph-artifact export/check` now builds and verifies a private,
+deterministic canonical topology artifact for an existing generation. It includes
+IDs and temporal edge revisions, not labels/source text; rebuilding an unchanged
+recorded generation produces identical bytes. File verification compares both
+its keyed signature and current canonical data, without enabling a graph backend
+or modifying generation metadata. See [artifact operations](docs/operations/README.md#canonical-graph-artifacts).
+
+## Published M2 contract: v0.1.0 / schema 18
+
+**Memory infrastructure for agents and LLMs, not a judgment system.** M2's
+declared engineering gates are complete: scoped storage/retrieval/updates,
+non-destructive compaction, bounded isolated restore, durable model-call
+accounting, resource limits and one reference benchmark. Version 0.1.0 changes
+release metadata and the capability stage to `m2-core-mvp`; it adds no migration.
+The frozen release build must pass native qualification before publication.
+
+This is a **core MVP for controlled deployments**, not production/HA/PITR
+certification or a guarantee of model judgment. Native API v1/SDK expose 38
+memory resources; MCP remains four tools and hooks are read-only. Generation
+and embedding processing stay default-deny and require an administrator-pinned
+local profile. SQL graph is supported; AGE/SQL-PGQ integration is M3.
+Start with the [current deployment/upgrade contract](docs/operations/README.md#m2-core-mvp-deployment)
+and [qualification evidence and limits](docs/STATUS.md). Historical sections
+below retain their original measurements and must not override this contract.
+
+The bounded recovery drill now covers both retained and purged extraction,
+adoption, vectors, working snapshots/tails, SQL graph and tool-effect records.
+An unchanged mixed suppress/purge prefix already in the backup is preserved;
+new suppress replay remains unsupported. No migration or public API is added.
+See [recovery operations](docs/operations/README.md#schema-15-operational-state-application).
+
+The [single reference memory benchmark](docs/EVALUATION.md#one-reference-memory-benchmark)
+now has a pinned example profile and machine-readable results: exact typed state,
+coverage/tail and call-accounting preservation, with one-case timing/size and
+prior failures. These are retained measurements, not a new model comparison,
+semantic-quality pass or schema-18 live-model rerun.
+
+Migration 018 also makes tombstone metadata read permissions set-based. The
+tenant/scope/expiry rules are unchanged, including for large deletion ledgers.
+
+Migration 017 keeps deletion visibility as a tenant-local, statement-local
+tombstone set. It fixes a measured post-deletion query-plan regression without
+weakening RLS or changing PostgreSQL planner settings. Stop/drain before migration
+and regenerate current-schema recovery artifacts.
+
+Migration 016 makes read visibility set-based while preserving tenant, scope,
+expiry and tombstone predicates under forced RLS. Recall now shares candidate
+materialization between ranking and coverage checks. It does not disable RLS,
+change rank rules, weaken barriers or enable ANN. Use matching components and
+current-schema recovery artifacts; schema-15 data/recovery keys are preserved.
+
+Optional `create_app(..., timing_sink=...)` instrumentation now records committed
+server timing without request bodies, query strings or actor labels. It is off
+by default and does not add an HTTP endpoint/header. A frozen S resource recipe
+and real HTTP/two-worker load harness are available; see
+[resource measurements](docs/operations/README.md#resource-measurements).
+Development/preflight measurements are not S qualification or M2 completion.
+
+`recovery-apply export/apply` can now restore exact operational state on an
+isolated, content-matching database: original receipts/idempotency, current
+ACL/policy, job state and durable call accounting. Authenticated bundles use a
+separate admin-only recovery key. Compare-and-swap, structural constraints and
+post-application fingerprints must all pass in one transaction; otherwise it
+rolls back. Runtime roles cannot enable the historical-write context.
+This is a bounded administrative operation, not automatic erasure, arbitrary
+point-in-time recovery or permission to start services. See
+[schema-15 recovery operations](docs/operations/README.md#schema-15-operational-state-application).
+Take a fresh schema-15 backup containing the recovery key after upgrading.
+
+The admin-only `processing-recovery export/check` command now compares a
+consistent processing-state snapshot: current policies, ACLs, call reservations,
+semantic job identities, job state and related operational metadata. A mismatch
+exits nonzero. It writes no database state and **never authorizes restart**;
+the bounded application above has separate preconditions. See
+[processing recovery operations](docs/operations/README.md#processing-state-recovery-check).
+For current development, use matching v0.1.1 / API v1 / schema 19 components.
+No model calls are made by the check.
+
+Schema 14 adds **transaction-bound deletion target manifests** and the
+administrator-only `pg-agmemory deletion-history export` command. Each new
+receipt records its exact expanded target set; the database rejects incomplete
+or subsequently appended manifests. Existing schema-13 receipts retain an
+explicit unknown mapping, not an invented backfill.
+
+The export is deletion metadata only: **not a restore command or permission to
+restart API/model workers**. Full latest-ACL/policy/model-call/quota reconciliation
+remain mandatory; the export alone supplies none of them. Native `forget` still permits
+`preview`/`purge` only; the stored `suppress` mode is not enabled as a public API.
+Migration 014 introduced those manifests; migration 015 adds recovery support. See
+[current operations](docs/operations/README.md#schema-14-deletion-manifests).
+No model calls or new Native/MCP resources are added.
+
+## Retained v0.0.27 / schema 13 processing contract
+
+The processing behavior below is retained; its version-specific upgrade and
+measurement statements describe the prior release, not schema-14 qualification.
+
+**Memory infrastructure, not a judgment system.** Users select supported models
+for their budget; pg_agmemory guarantees memory contracts, not model reasoning.
+The [revised M2–M5 plan](docs/PG_AGMEMORY_IMPLEMENTATION_PLAN.md) separates core
+acceptance from one reference benchmark. Multi-model comparison and mandatory
+human semantic grading are out of scope. The [Wikipedia review packet](docs/HUMAN_REVIEW.md)
+is a retained optional diagnostic, not the next required task.
+
+Stage **`m2-background-processing`** adds default-deny, administrator-authorized
+local extraction/embedding jobs, caller adoption of quarantined candidates, and
+same-scope working compaction. Native API/SDK now expose **38 memory resources**;
+MCP remains four tools. The read-only hook optionally restores an explicitly
+identified working snapshot with a separately configured byte budget.
+Ordinary observe and hook requests retain their previous behavior.
+
+Extraction models propose subject, predicate, value and an exact quote; trusted
+code resolves a unique Unicode span. Inferred publication is limited to
+policy-allowlisted literal preferences, not verified intent or semantic truth.
+All other candidates remain untrusted. Model calls run outside memory
+transactions; durable reservations, lease/epoch checks and purge dependencies
+prevent blind retries and stale publication.
+
+**At the historical v0.0.27 checkpoint M2 was incomplete.** Measured evidence
+includes 600 held-out synthetic questions across 50 groups (hybrid Recall@20
+99.818%, equal to vector-only), 10,000 actual unauthorized Native requests with
+zero unexpected outcomes, real worker SIGKILL recovery, and a three-call local
+extract/embed/compact/restore lifecycle. Remaining core work includes full
+supported-history logical restore, current ACL/model-call accounting
+reconciliation and resource qualification, not human labels or 20 agent tasks.
+The corrected public oracle QA diagnostic recorded zero invalid outputs in 144
+attempts, but 136 abstentions and only 22 mechanical exact matches; it does not
+establish answer quality. Earlier invalid outputs remain in the evidence record.
+Exact tested SHAs, failures and public-baseline status are in
+[EVALUATION](docs/EVALUATION.md); current interfaces and operator commands are in
+[ADR 0028](docs/adr/0028-background-processing.md) and
+[schema-13 operations](docs/operations/README.md#schema-13-background-processing).
+
+Use matching **service 0.0.27 / API v1 / schema 13** API, worker, SDK, MCP and hook
+components. Upgrading requires migrations 012–013; source rollback alone cannot
+downgrade the database. Model processing is disabled until an administrator pins
+a local worker profile using `scope-synthesis`; capture permission alone does
+not authorize model calls.
+
+## Retained v26 guide and historical evidence
+
+The remaining version-specific walkthroughs below describe **v0.0.26/schema 11**,
+not the current binary's capability requirements or new processing surfaces.
+Use the current contract and schema-13 operations above for v27. The historical
+API examples remain useful for unchanged, default-off paths; their version checks
+and migration targets must not be used as current v27 instructions.
+
+**Historical bounded milestone: v0.0.26/schema 11 scope capture policy.
+Implementation `c07630009ff4dcc34542e3ea80064d4f10c4d8b5` passed local qualification
+and exact-SHA native Docker amd64/arm64 CI.
+Verified v0.0.25 and earlier results below are historical, not v0.0.26 qualification.
 Not a completed M0/M1/M2/M3, MVP, or production release.**
+See [the exact implementation's evidence](docs/STATUS.md#v0026--schema-11) and
+[source CI 35308638587](https://github.com/rioriost/pg_agmemory/actions/runs/35308638587).
+A later documentation-only publication commit is not the tested implementation SHA.
 Implemented: authenticated observation, explicitly reported structured memory
 with same-scope episode evidence, PostgreSQL full-text recall, evidence
 explanation, transactional idempotency, and synchronous active-store purge.
@@ -35,16 +272,75 @@ full-erasure acceptance remain unmeasured or unqualified.
 Consult [the current contract and limitations](docs/STATUS.md)
 before using the service.
 
+## Scope capture policy
+
+**v0.0.26 / API v1 / schema 11; implementation verified locally and in native CI.**
+Stage `m2-scope-capture-policy` adds administrator-only
+`pg-agmemory scope-capture get|set` via `PGAG_ADMIN_DATABASE_URL`.
+There are no new memory REST routes, SDK resources, or MCP tools:
+Native/SDK remains **31 memory resources**, MCP **four tools**, and the hook read-only.
+
+The closed policy requires all four fields:
+
+```json
+{
+  "enabled": true,
+  "source_namespaces": null,
+  "consent_references": null,
+  "max_content_bytes": 262144
+}
+```
+
+This is also the legacy policy when no row exists. `enabled` is a strict boolean;
+each list is `null` (unrestricted) or at most 64 distinct, trimmed, sorted strings
+of 1–256 characters, without C0 controls or invalid UTF-8. `[]` denies all;
+matching is exact and case-sensitive. `max_content_bytes` is a strict integer
+1–262144, measured on normalized `Observe.content` encoded as UTF-8, not raw JSON.
+The existing 65,536-character content bound still applies.
+
+Current scope read/write authorization precedes policy checks. Observe, capture,
+and batch capture check policy **before idempotency/source-event deduplication**:
+changed policy can deny an old exact replay with **403 `capture_policy_denied`**
+and no writes. Invalid stored policy fails closed with **503 `capture_policy_invalid`**.
+Invalid capture-content UTF-8 is rejected by existing request validation with
+**422 `invalid_request`**, not a new capture-specific error.
+Missing or unauthorized scopes remain **404 `not_found`**.
+
+`set` replaces the entire policy using the current **tenant access-epoch CAS**.
+A real change atomically advances that epoch once and records private before/after
+audit snapshots and the DB role. An equivalent policy is a no-op, but still requires
+the correct epoch; setting the default on an unconfigured scope creates no row.
+Restoring the full legacy policy does not delete an existing row.
+The administrator's tenant barrier spans commit **and output delivery**.
+After a possibly committed failure, get/read back and reconcile before a new CAS;
+do not blindly retry.
+
+This is admission control, **not consent verification, secret/PII detection,
+provider-egress authorization, automatic extraction, or compaction**.
+Existing content remains readable; explicit remember/jobs on existing episodes
+remain allowed. There is no retroactive purge or cancellation. Epoch changes fence
+old contexts and already-claimed jobs; workers can recover under the new epoch.
+Back up and quiesce schema-10 writers/workers before migration 011, then start only
+matching schema-11 components. Code rollback alone cannot undo the migration.
+See [get/set/restore and upgrade operations](docs/operations/README.md#scope-capture-administration),
+[ADR 0026](docs/adr/0026-scope-capture-policy.md), and
+[qualification / next bounded M2 work](docs/STATUS.md#v0026--schema-11).
+The next resume point is bounded M2 automatic synthesis, embedding integration,
+and compaction, with remaining quality/task-replay gates. None is enabled by this
+milestone, and capture admission is not provider-egress authorization.
+
 ## Selectable inference providers
 
-**V25 locally verified; native CI passed. This foundation does not complete M2.**
+**Retained provider foundation; v26 implementation verified locally and in native CI.**
+The following CA/live results are historical v25/v24 evidence, not v26 qualification.
 The Docker base now selects the OS CA bundle through
 `SSL_CERT_FILE=/etc/ssl/certs/ca-certificates.crt`. The non-root production smoke
 checks that setting and a populated root-CA store. Targeted local real-libpq TLS
 and runtime CA checks passed, as did the full local suite; native CI passed. The successful
 v24 Azure run used an explicit DSN CA file, not this image default.
 Optional `pg-agmemory[providers]` adds **httpx==0.28.1**, with no new dependency
-versions or schema migration. It remains the same core distribution, not a
+versions or provider-specific migration. Schema 11's migration is for capture policy.
+It remains the same core distribution, not a
 separate SDK or a PyPI publication claim.
 Use the typed `pg_agmemory.providers` library or operator commands
 `pg-agmemory infer inspect|summarize|embed --config FILE`.
@@ -82,7 +378,7 @@ rerun the model to reconstruct a retry**. Provider `billing_unknown` is separate
 from a Native mutation's `outcome_unknown`; cancellation may not stop charges.
 
 Native/SDK remains **31 memory resources**, MCP **four tools**, and the hook unchanged.
-Stage `m2-selectable-inference` advertises `model_inference` with
+Stage `m2-scope-capture-policy` retains `model_inference` with
 `automatic: false`, `publishes_memory: false`, `live_provider_qualified: false`.
 Exact Ollama and Azure Flexible Server profiles have
 [bounded live evidence](docs/INFERENCE_PROFILES.md#recorded-azure-live-evidence),
@@ -102,7 +398,7 @@ checks, see the [inference profile guide](docs/INFERENCE_PROFILES.md).
 
 ## Episode query and pagination
 
-**v0.0.25/schema 10 contract; locally verified, native CI passed.**
+**Retained contract on v0.0.26/schema 11; implementation verified locally and in native CI.**
 Authenticated read-only `POST /v1/episodes/query` requires no `Idempotency-Key`.
 Closed `QueryEpisodes` accepts distinct `scope_ids` (1–32 UUIDs), nullable aware
 `occurred_from`/`occurred_to`, strict `max_items` (1–100, default 20), and nullable
@@ -138,7 +434,7 @@ Async `query_episodes(QueryEpisodes) -> EpisodePage` uses `mutation=False`,
 **256 KiB request / 2 MiB response** bounds, and no automatic paging/retry.
 Read loss has `outcome_unknown: false`, not an unknown mutation outcome.
 Native/SDK has **31 resource methods**; four MCP tools and the closed hook are unchanged.
-Stage `m2-selectable-inference` retains `episode_query`; schema 10 has no migration or dependency change.
+Stage `m2-scope-capture-policy` retains `episode_query`; schema 11 adds migration 011.
 See [the contract](docs/STATUS.md#episode-query-and-pagination),
 [the paging example](docs/operations/README.md#episode-query-and-pagination),
 [ADR 0023](docs/adr/0023-episode-query.md), and
@@ -146,7 +442,9 @@ See [the contract](docs/STATUS.md#episode-query-and-pagination),
 
 ## Explicit batch capture
 
-**v0.0.25/schema 10 contract; locally verified, native CI passed.**
+**Retained contract on v0.0.26/schema 11; implementation verified locally and in native CI.**
+All admission and replay outcomes below require the
+[current scope capture policy](#scope-capture-policy) to permit the episode first.
 Authenticated `POST /v1/captures/batch` requires a caller-owned `Idempotency-Key`.
 Closed `CaptureBatch` contains unchanged `episode: Observe` and **1–16**
 `memories: list[CapturedMemory]`. Every proposal is explicit, same-scope, and
@@ -177,9 +475,9 @@ no retry, splitting, or replacement keys are automatic. Request/response bounds
 remain **256 KiB / 2 MiB**: 16 individually valid large candidates can still
 exceed the Native body limit and receive **413**.
 Native/SDK has **31 resource methods**; four MCP tools and the closed hook are unchanged.
-Stage `m2-selectable-inference` retains `atomic_batch_structured_capture` and
+Stage `m2-scope-capture-policy` retains `atomic_batch_structured_capture` and
 `atomic_batch_capture` metadata, without changing single-job `atomic_capture`.
-Schema 10 has no migration or dependency-version change; provider execution is a separate operator path.
+Schema 11 adds capture policy migration 011; dependency versions are unchanged and provider execution is a separate operator path.
 See [the contract](docs/STATUS.md#explicit-batch-capture),
 [the async example](docs/operations/README.md#explicit-batch-capture),
 [ADR 0022](docs/adr/0022-batch-capture.md), and
@@ -187,7 +485,7 @@ See [the contract](docs/STATUS.md#explicit-batch-capture),
 
 ## Exact entity query and pagination
 
-**v0.0.25/schema 10 contract; locally verified, native CI passed.**
+**Retained contract on v0.0.26/schema 11; implementation verified locally and in native CI.**
 Authenticated read-only `POST /v1/entities/query` requires no `Idempotency-Key`.
 Closed `QueryEntities` accepts distinct `scope_ids` (1–32 UUIDs), nullable
 `entity_type` (one of the existing eight `EntityType` values), nullable
@@ -233,14 +531,14 @@ Async SDK `query_entities(QueryEntities) -> EntityPage` uses `mutation=False`,
 normal **256 KiB request / 2 MiB response** bounds, read-only
 `outcome_unknown: false`, and no automatic paging/retry or provider calls.
 Native/SDK has **31 resource methods**; MCP's four tools and the closed hook are
-unchanged. Schema 10 has no migration, dependency-version, or AGE change.
+unchanged. Schema 11 adds capture policy migration 011, not a dependency-version or AGE change.
 See [the contract](docs/STATUS.md#exact-entity-query-and-pagination),
 [paging example](docs/operations/README.md#exact-entity-query-and-pagination),
 and [ADR 0021](docs/adr/0021-entity-query.md).
 
 ## Assertion metadata history
 
-**v0.0.25/schema 10 contract; locally verified, native CI passed.**
+**Retained contract on v0.0.26/schema 11; implementation verified locally and in native CI.**
 Authenticated read-only `POST /v1/assertions/history` requires no `Idempotency-Key`.
 Closed `AssertionHistory` accepts only required UUID `memory_id`, strict integer
 `max_items` (1–100, default 20), and nullable strict integer `before_revision`
@@ -281,14 +579,14 @@ uses `mutation=False`, normal **256 KiB request / 2 MiB response** bounds,
 and read-only `outcome_unknown: false`. No automatic paging/retry, mutation,
 cache, provider call, watch, or retention object is added.
 The Native/SDK surface has **31 resource methods**; MCP's four tools and the
-closed hook are unchanged, with no history tool or field. Schema 10 is unchanged.
+closed hook are unchanged, with no history tool or field. Schema 11 is for capture policy.
 See [the contract](docs/STATUS.md#assertion-metadata-history),
 [paging example](docs/operations/README.md#assertion-metadata-history),
 and [ADR 0020](docs/adr/0020-assertion-history.md).
 
 ## Owned-job query and pagination
 
-**v0.0.25/schema 10 contract; locally verified, native CI passed.**
+**Retained contract on v0.0.26/schema 11; implementation verified locally and in native CI.**
 Authenticated read-only `POST /v1/jobs/query` requires no `Idempotency-Key`.
 Closed `QueryJobs` accepts distinct `scope_ids` (1–32 UUIDs), distinct `states`
 (at most five; `[]`/omitted means all), strict integer `max_items` (1–100,
@@ -339,7 +637,7 @@ and [ADR 0019](docs/adr/0019-job-query.md).
 
 ## Checkpoint-head lookup
 
-**Retained checkpoint-head contract; v0.0.25 locally verified; native CI passed.**
+**Retained checkpoint-head contract; v0.0.26 implementation verified locally and in native CI.**
 Authenticated `POST /v1/checkpoints/head` is read-only and requires no
 `Idempotency-Key`. Its closed `CheckpointBranch` body contains exactly three
 required UUIDs: `scope_id`, `run_id`, and `branch_id`. It selects only that exact,
@@ -380,15 +678,15 @@ SDK `get_checkpoint_head(CheckpointBranch) -> CheckpointEnvelope` is async and
 read-only (`mutation=False`), with the normal **256 KiB request / 2 MiB response**
 bounds, sanitized errors, `outcome_unknown: false`, and no automatic retry.
 With episode query, the current Native/SDK surface is **31 methods**; MCP's **four tools** and the
-hook are unchanged, with no checkpoint tool. No SQL migration from v20 or
-dependency-version/artifact-pin change is added.
+hook are unchanged, with no checkpoint tool. Schema 11 requires capture policy
+migration 011; dependency versions/artifact pins are unchanged.
 See [the contract](docs/STATUS.md#checkpoint-head-lookup),
 [the practical lookup and upgrade](docs/operations/README.md#checkpoint-head-lookup),
 and [ADR 0018](docs/adr/0018-checkpoint-head.md).
 
 ## Exact structured recall filters
 
-**Retained recall-filter contract; v0.0.25 locally verified; native CI passed.**
+**Retained recall-filter contract; v0.0.26 implementation verified locally and in native CI.**
 Existing Native `POST /v1/recall`, typed SDK `recall`, and MCP `memory_recall`
 accept `Recall.filters: RecallFilters | None = None`. The closed nested model has
 only nullable `kind` (`"episode"` or `"assertion"`), `subject` (`ShortText`,
@@ -418,8 +716,8 @@ without IDs or partial context. Existing byte-budget/error behavior is unchanged
 
 There are still **31 Native/SDK resource methods and four MCP tools**, with no
 new safe error code. Hook input rejects `filters`; its internal default is
-`None`, preserving trusted startup boundaries. No SQL migration from v20,
-dependency-version/index change, persisted priority, or cache is added.
+`None`, preserving trusted startup boundaries. Recall filters add no
+dependency-version/index change, persisted priority, or cache.
 Filters express caller selection, not trusted instructions or verified truth.
 See [the contract](docs/STATUS.md#exact-structured-recall-filters),
 [examples and upgrade](docs/operations/README.md#exact-structured-recall-filters),
@@ -427,7 +725,7 @@ and [ADR 0017](docs/adr/0017-recall-filters.md).
 
 ## Required-context recall
 
-**Retained required-context contract; v0.0.25 locally verified; native CI passed.**
+**Retained required-context contract; v0.0.26 implementation verified locally and in native CI.**
 Existing Native `POST /v1/recall`, SDK `recall`, and MCP `memory_recall` accept
 `Recall.required_memory_refs`: omitted or `[]` by default, at most **16**
 `MemoryReference` entries. Each selects a UUID and exact revision **1–1000**;
@@ -466,7 +764,7 @@ and [ADR 0016](docs/adr/0016-required-context.md).
 
 ## Explicit job cancellation
 
-**Retained job-cancellation contract; v0.0.25 locally verified; native CI passed.**
+**Retained job-cancellation contract; v0.0.26 implementation verified locally and in native CI.**
 `POST /v1/jobs/{job_id}/cancel` requires Native authentication, a caller-retained
 `Idempotency-Key`, and exactly `expected_state` (`pending` or `running`) plus
 strict integer `expected_attempt` (0–5; running requires at least 1).
@@ -499,7 +797,7 @@ and [ADR 0015](docs/adr/0015-job-cancellation.md).
 
 ## Runtime readiness
 
-**Retained readiness contract; v0.0.25/schema 10 locally verified; native CI passed.**
+**Retained readiness contract; v0.0.26/schema 11 implementation verified locally and in native CI.**
 `GET /healthz` remains process liveness after successful startup:
 `{"status":"ok"}`, without DB calls. Public, unauthenticated `GET /readyz`
 returns HTTP **200** with exactly `{"status":"ready"}` or an expected-failure
@@ -509,7 +807,7 @@ details. Supplied authorization is ignored; no tenant/principal is selected.
 
 Each admitted check opens a fresh **runtime** DB connection and reads only the
 role/schema/extension contract: no privileged runtime role or application-table
-ownership, exact migration history 1–10, and `vector` 0.8.6 in `public`.
+ownership, exact migration history 1–11, and `vector` 0.8.6 in `public`.
 Validation sessions are explicitly read-only. No memory payload, tenant lock,
 audit/epoch/job/receipt write, migration, retry, cache, or background check is involved.
 One check is admitted per API app/process; concurrent probes immediately return
@@ -531,7 +829,7 @@ and [ADR 0014](docs/adr/0014-runtime-readiness.md).
 
 ## Scope-access administration
 
-**Retained scope-access contract; v0.0.25 locally verified; native CI passed.**
+**Retained scope-access contract; v0.0.26 implementation verified locally and in native CI.**
 The privileged `pg-agmemory scope-access get|set|revoke` CLI manages membership
 for existing same-tenant scope/principal UUIDs. It requires
 `PGAG_ADMIN_DATABASE_URL`, an RLS-bypassing administrator with the appropriate
@@ -553,15 +851,15 @@ with `get` and privileged audit before an explicit new CAS operation—no blind
 retry or idempotency receipt. It cannot retract delivered context or resurrect
 purged data. The audit is not tamper-proof or a DR solution.
 
-`009_scope_access.sql` introduced scope-access audit in schema 9; schema 10 retains it.
+`009_scope_access.sql` introduced scope-access audit in schema 9; schema 11 retains it.
 PostgreSQL 18.6/pgvector 0.8.6 pinned images and dependency versions stay unchanged.
-The current stage is `m2-selectable-inference`. See [the full contract](docs/STATUS.md#scope-access-administration),
+The current stage is `m2-scope-capture-policy`. See [the full contract](docs/STATUS.md#scope-access-administration),
 [get → set → revoke example and migration](docs/operations/README.md#scope-access-administration),
 and [ADR 0013](docs/adr/0013-scope-access.md).
 
 ## Python SDK
 
-**SDK retains 31 memory methods; providers use a separate library/CLI; v0.0.25 locally verified; native CI passed.** From the matching checkout:
+**SDK retains 31 memory methods; providers use a separate library/CLI; v0.0.26 implementation verified locally and in native CI.** From the matching checkout:
 
 ```bash
 python -m pip install '.[sdk]'
@@ -618,7 +916,7 @@ SDK call-time validation produces sanitized SDK errors.
 
 `AsyncMemoryClient` validates a fixed HTTPS origin or loopback HTTP origin and
 token shape; the server authenticates the token. Context entry owns the HTTP
-client and requires authenticated **service 0.0.25 / API v1 / schema 10**
+client and requires authenticated **service 0.0.26 / API v1 / schema 11**
 capabilities. Use only inside one context; no re-entry or automatic retries.
 Await outstanding tasks, or cancel and await them, **before exiting the context**.
 Client close is not a request scheduler/cancellation manager or a DB rollback.
@@ -673,7 +971,8 @@ and **linux/arm64** runners. The historical v0.0.8 step is
 
 The synthetic container checks need no hosted model key or external memory database. Container images
 and Python dependencies must be downloadable on the first run.
-**V25 full local qualification passed; native CI passed.**
+**Historical V25 full local qualification passed; native CI passed.**
+These records do not qualify v26; see [separate v26 evidence](docs/STATUS.md#v0026--schema-11).
 Apple Container `./scripts/test-containers.sh` reported
 **999 passed, 5 live skipped, 1 known warning, 494.49 s**.
 Ruff, mypy **22 source files + 1 strict SDK consumer**, all four
@@ -1126,42 +1425,41 @@ table-owner roles at startup.
 
 JWT verification requires `PyJWT[crypto]>=2.15.1,<3`; `uv.lock` pins 2.15.1
 to include the upstream algorithm-confusion, malformed-token, JWKS and
-options-reuse fixes. Rebuild application images from the updated lock to apply
-the update; existing images and deployments are not changed automatically.
-RS256-only verification, fixed trusted keys and issuer/audience checks remain
-required. Do not enable HMAC or token-selected JWKS URLs as a workaround.
-The uv configuration selects official PyPI for PyJWT because the existing
-package mirror does not yet provide 2.15.1. Other dependencies keep that mirror.
+options-reuse fixes. RS256-only verification, fixed trusted keys and
+issuer/audience checks remain required. Do not enable HMAC or token-selected
+JWKS URLs as a workaround.
 
-Optional HTTP and MCP profiles also enforce `certifi>=2026.10.19` (`uv.lock`
-pins 2026.11.20) to remove compromised eMudhra/emSign roots while preserving
-unaffected `emSign Root CA - G1`, and `opentelemetry-api>=1.45.2,<2` (`uv.lock`
-pins 1.46.1) to bound W3C `traceparent` and `tracestate` parsing on untrusted
-carriers including MCP `_meta`. Container images set `SSL_CERT_FILE` to the OS
-trust bundle; host virtualenvs without `SSL_CERT_FILE` use `certifi`. Rebuild
-images and resync environments from the updated lock to apply these fixes.
+Optional HTTP, MCP, and LangGraph adapters require `certifi>=2026.10.19`
+(`uv.lock` pins 2026.11.20, removing compromised `emSign` roots while keeping
+unaffected `emSign Root CA - G1`), `opentelemetry-api>=1.45.2,<2` (`uv.lock`
+pins 1.46.1, bounding W3C `traceparent`/`tracestate` propagation parsing), and
+for `[langgraph]` `langgraph-sdk>=0.4.6,<0.5` with `langsmith>=0.16.12,<1`
+(`uv.lock` pins 0.4.17 and 0.16.12 on `meteorjson`, removing `orjson`).
+Rebuild application images and adapter environments from the updated lock to
+apply these fixes; existing images and deployments are not updated
+automatically.
 
-**v0.0.25 retains schema 10 and adds no migration.** Existing schema-10 databases
-use the [application-only upgrade](docs/operations/README.md#schema-10-application-only-upgrade).
+**v0.0.26 requires schema 11 and migration `011_capture_policy.sql`.** Existing schema-10 databases
+use the [schema-11 maintenance upgrade](docs/operations/README.md#schema-11-scope-capture-policy-upgrade).
 Older schemas still require `010_job_cancellation.sql`, introduced in v0.0.15;
-follow the [retained migration sequence](docs/operations/README.md#schema-10-job-cancellation-upgrade).
+follow the [migration sequence through 011](docs/operations/README.md#schema-11-scope-capture-policy-upgrade).
 Older schemas also require the retained migration sequence, including
 `009_scope_access.sql` for durable admin audit.
 Older databases still require the v0.0.11 `008_pgvector.sql` migration. PostgreSQL must provide
 `vector` **0.8.6 in `public`**; migration rejects an existing extension with the
 wrong version or schema. The prebuilt profile supplies the matching extension.
-API, worker, and `migrate` validate it even when schema 10 is already recorded.
+API, worker, and `migrate` validate it even when schema 11 is already recorded.
 Before a required migration, stop/drain **all old/new APIs, workers, adapters,
 hook launches, SDK callers, and admin commands**, preserve a backup and current
 deletion/ACL records, then migrate offline.
 Older databases also apply the retained migrations, including migration 007's
 lexical backfill. **There is no embedding backfill or automatic embedding rebuild**.
-Only matching v0.0.25 processes may restart; API/worker startup requires exact
-history `[1, 2, 3, 4, 5, 6, 7, 8, 9, 10]` and extension `vector` 0.8.6 in schema `public`.
-Older-schema processes are not rolling-compatible with schema 10.
+Only matching v0.0.26 processes may restart; API/worker startup requires exact
+history `[1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11]` and extension `vector` 0.8.6 in schema `public`.
+Older-schema processes are not rolling-compatible with schema 11.
 Keep old images stopped; v0.0.1 lacks a schema-compatibility guard.
 No rolling coexistence or downgrade is supported. Follow the
-[current schema-10 procedure](docs/operations/README.md#schema-10-application-only-upgrade).
+[current schema-11 procedure](docs/operations/README.md#schema-11-scope-capture-policy-upgrade).
 
 With `MEMORY_URL`, `TOKEN`, and the provisioned `SCOPE_ID` in your shell:
 
@@ -1250,6 +1548,10 @@ and [ADR 0011](docs/adr/0011-pgvector-retrieval.md).
 
 ## Atomic structured capture
 
+Schema 11 checks [scope capture policy](#scope-capture-policy) before either
+deduplication path, including exact replays. The retained shapes and job behavior
+below apply only after current authorization and policy admission.
+
 For 1–16 proposals, use the separate [batch route](#explicit-batch-capture);
 the single-job contract below remains unchanged.
 
@@ -1317,7 +1619,7 @@ Repository Docker test/runtime images intentionally include all three extras;
 that is **not** the base-package default.
 
 Install the optional `pg-agmemory[mcp]` package extra, or use the repository image,
-whose v0.0.25 test and runtime stages retain `mcp`, `hook`, and `sdk` extras.
+whose v0.0.26 test and runtime stages retain `mcp`, `hook`, and `sdk` extras.
 The MCP extra pins the official **mcp 2.2.0** SDK
 and **httpx 0.28.1**. From this checkout, `uv sync --frozen --extra mcp` prepares
 the locked environment. A trusted local MCP host launches:
@@ -1331,7 +1633,7 @@ configuration, not tool arguments or checked-in host configuration. The URL must
 be an HTTPS origin or loopback HTTP origin, with no credentials, path, query, or
 fragment. The token is for the **Native API audience**, which the Native API
 checks; it is not forwarded MCP caller identity. Startup makes an authenticated
-capabilities request and requires API `v1`, service `0.0.25`, and schema `10`.
+capabilities request and requires API `v1`, service `0.0.26`, and schema `11`.
 Configuration/authentication/version failures exit nonzero without secrets.
 Restart to refresh the fixed token. `--subject` and `--once` are rejected.
 
@@ -1427,7 +1729,7 @@ Shared `NativeSettings` also uses `httpx.URL` to reject control characters and
 invalid IDNA before transport. Redirects/proxy environment are disabled and TLS is verified.
 
 Each invocation freshly checks authenticated capabilities for exact
-**service `0.0.25` / API `v1` / schema `10`**, then posts Native recall with
+**service `0.0.26` / API `v1` / schema `11`**, then posts Native recall with
 `mode: "implicit"` and Native current-time defaults. The deadline covers **both
 HTTP steps together**, excluding process startup, stdin input/waiting, and output.
 It is not an LLM latency SLO.
@@ -1507,7 +1809,7 @@ cascade in the same barrier, without child DELETE grants; they are not separate
 memories. Offline `pg-agmemory reindex-lexical` rebuilds **all tenants in the
 selected database** using `PGAG_ADMIN_DATABASE_URL`; `--subject` is rejected,
 not a scope filter, and `--once` is worker-only. Stop/drain APIs and workers,
-back up, rebuild lexical projections, then restart matching v0.0.25 processes only.
+back up, rebuild lexical projections, then restart matching v0.0.26 processes only.
 This does not populate or rebuild embeddings. There is no automatic
 repair worker or file-based memory index; lexical rebuild does not call providers.
 The separate operator inference library does not change this maintenance path.
@@ -1696,6 +1998,7 @@ See [the ledger contract](docs/STATUS.md#tool-effect-ledger),
 | [Pgvector retrieval decisions](docs/adr/0011-pgvector-retrieval.md) | [Pgvector retrievalの決定](docs/adr/0011-pgvector-retrieval-jp.md) |
 | [Python SDK decisions](docs/adr/0012-python-sdk.md) | [Python SDKの決定](docs/adr/0012-python-sdk-jp.md) |
 | [Scope-access administration](docs/adr/0013-scope-access.md) | [Scope-access管理](docs/adr/0013-scope-access-jp.md) |
+| [Scope capture policy](docs/adr/0026-scope-capture-policy.md) | [Scope capture policy](docs/adr/0026-scope-capture-policy-jp.md) |
 | [Runtime readiness](docs/adr/0014-runtime-readiness.md) | [Runtime readiness](docs/adr/0014-runtime-readiness-jp.md) |
 | [Job cancellation](docs/adr/0015-job-cancellation.md) | [Job取消](docs/adr/0015-job-cancellation-jp.md) |
 | [Required-context recall](docs/adr/0016-required-context.md) | [Required-context recall](docs/adr/0016-required-context-jp.md) |

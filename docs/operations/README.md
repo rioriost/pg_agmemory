@@ -8,20 +8,1697 @@ Destructive operations—including purge drills, schema resets, and restore
 experiments—must run only against disposable test databases, never business
 databases or real user histories.
 
+## M4 durable source-access coordinator
+
+The release identity is **0.3.1 / API v1 / schema 21**, stage
+`m4-integration-pilot` (`v0.3.1` is qualified at `b2fa023` as a
+schema-preserving dependency-security patch over the explicit-retention pilot
+qualified at `a869629`; see
+[release evidence](../STATUS.md#m4-integration-pilot-v031)).
+`pg-agmemory source-access` is an administrator-only, local command for a
+**trusted upstream coordinator**. It accepts already-authenticated source
+decisions; it is not a public webhook, signature verifier, source-query client
+or grant inferred from snapshot metadata. Keep the admin DSN and target
+tenant/scope/principal mapping outside source messages, readers and planners.
+
+Migration 021 stores an immutable source binding, a monotonic notification
+cursor and append-only application records in private `memory_ops` tables.
+Runtime roles cannot read or write them. A binding manages one reader principal
+in one scope; it does not revoke other members or discover every principal
+using the same external dataset. A separate restricted maintenance identity
+retains capture/deletion access. Audit that identity and any other grants:
+this is not a substitute for the dedicated-scope deployment boundary.
+
+```bash
+# Trusted administrative configuration, never values selected by source text.
+pg-agmemory source-access bind \
+  --tenant-id "$TENANT_ID" --scope-id "$SOURCE_SCOPE_ID" --principal-id "$READER_ID" \
+  --expected-access-epoch "$ACCESS_EPOCH" \
+  --source-system "$SOURCE_SYSTEM" --dataset-id "$DATASET_ID" \
+  --source-subject "$SOURCE_SUBJECT"
+pg-agmemory source-access get \
+  --tenant-id "$TENANT_ID" --scope-id "$SOURCE_SCOPE_ID" --principal-id "$READER_ID"
+pg-agmemory source-access apply \
+  --tenant-id "$TENANT_ID" --scope-id "$SOURCE_SCOPE_ID" --principal-id "$READER_ID" \
+  --expected-access-epoch "$ACCESS_EPOCH" --notice-file "$VERIFIED_NOTICE_FILE"
+```
+
+Binding starts denied and removes an existing read-only grant atomically.
+It refuses to repurpose a principal with write/delete/admin permissions.
+Binding the same identity again neither resets the cursor nor revokes a newer
+valid grant; changing that identity is refused. Once bound, ordinary
+`scope-access set` refuses the managed target. `get` and emergency `revoke`
+remain available. Notifications and administrative grants for unrelated scopes
+are unaffected.
+
+The bounded JSON notice format is `pgag-source-access-notice-v1`. It contains
+`source` (`source_system`, `dataset_id`, `source_subject`), positive integer
+`sequence`, `decision` (`allow`/`deny`), `reason`, and optional `acl_version`,
+`verified_at`, `valid_until`. An allow requires reason `authorized` and all
+three authorization fields. A denial uses `revoked`, `unavailable` or `deleted`
+and no lease timestamps. The notice's source identity must match the binding.
+The source connector must maintain the per-binding sequence durably; it must
+not generate a fresh sequence merely to retry a failed delivery.
+
+For an allow, database time must satisfy
+`verified_at <= now < valid_until <= verified_at + 300 seconds`.
+The resulting membership is **read only**, with exactly that expiry. Invalid
+lease times fail closed by recording a denial, not by leaving a previous grant
+active. A sequence gap similarly records a denial and advances the cursor;
+missing notifications are never presumed to authorize access. A later,
+contiguous, freshly verified allow can explicitly reopen a non-deleted binding.
+Source deletion is terminal for the binding, even across gaps or later denial
+messages. It blocks reads but does **not** claim physical payload purge; retain
+the source-to-memory mapping and use the existing Native deletion workflow.
+
+An exact repeat of the latest normalized notice is a no-op: no grant, lease
+extension, epoch bump or second audit record. It reports current effective
+permissions, including expiry or an emergency manual revocation. An older
+sequence, changed payload under the same sequence, mismatched identity or stale
+new-event access-epoch CAS is refused. Membership, ordinary access audit,
+source state and source audit commit in one transaction under the tenant
+barrier. A failed transaction cannot publish half an authorization change.
+On uncertain commit results, inspect state and resend only the same verified
+notice; never assume delivery failed or blindly obtain a new cursor.
+
+Effective membership changes use the existing tenant access epoch. They can
+invalidate epoch-bound processing, working snapshots and AGE projections just
+like ordinary ACL edits; this command does not silently refresh or reexecute
+them. Metadata-only notices need not allocate another access epoch.
+
+`source_authorization_verified:false` is intentional: pg_agmemory verifies its
+local contract, ordering and lease bounds, not the source system's credentials
+or signatures. Grant expiry bounds coordinator outages; it does not make an
+undelivered upstream revocation instantaneous. Do not automatically retain
+shared business data until the real upstream authentication/notification path
+and its target mapping have been connected and qualified.
+
+### Signed source-notice receiver
+
+`pg-agmemory source-notice apply` accepts a bounded **local signed delivery**,
+verifies it without database access, and passes its notice to the existing
+coordinator exactly once. It reuses core PyJWT/cryptography dependencies and
+schema 21. There is no HTTP listener, remote key discovery, signing service,
+implicit binding creation or automatic delivery/retry. A source-specific
+authenticator must still make the real ACL decision and maintain its sequence;
+an operator-owned relay is responsible for bringing its signed file here.
+
+```bash
+pg-agmemory source-notice apply \
+  --profile "$TRUSTED_SOURCE_PROFILE" --delivery-file "$SIGNED_DELIVERY_FILE" \
+  --expected-access-epoch "$ACCESS_EPOCH"
+```
+
+The administrator DSN remains in `PGAG_ADMIN_DATABASE_URL`, not the profile or
+message. `--profile` is a regular JSON file, at most 32,768 bytes, with this
+shape (replace the illustrative identifiers and public-key placeholder):
+
+```json
+{
+  "format": "pgag-source-notice-profile-v1",
+  "issuer": "https://source-issuer.example.invalid",
+  "audience": "pgag-source-notices",
+  "subject": "trusted-source-coordinator",
+  "key_id": "source-signing-v1",
+  "public_key": "<PEM-encoded RSA public key>",
+  "tenant_id": "00000000-0000-0000-0000-000000000001",
+  "scope_id": "00000000-0000-0000-0000-000000000002",
+  "principal_id": "00000000-0000-0000-0000-000000000003",
+  "source": {
+    "source_system": "synthetic-source",
+    "dataset_id": "dataset",
+    "source_subject": "upstream-reader"
+  }
+}
+```
+
+Only an RSA **public** key of at least 2,048 bits is accepted. Protect profile
+integrity even though the key is public: changing it changes who can authorize
+the configured reader. Use a dedicated signer/audience, not the Native API's
+end-user credentials. The signer subject identifies the trusted coordinator;
+`source_subject` identifies the source reader. Tenant/scope/principal and source
+mapping come only from this trusted profile and an already-established binding,
+never from a token-selected URL or routing claim. Pin one key ID per profile;
+key rotation/removal is an explicit operator action, with no JWKS fetching.
+Raw `source-access` remains a privileged administrative path, not a requirement
+that every database administrator use signatures.
+
+The delivery file is strict JSON of at most 32,768 bytes:
+`{"format":"pgag-signed-source-notice-v1","token":"<compact JWT>"}`.
+The token is untrimmed ASCII, at most 16,384 bytes. Its protected header contains
+**exactly** `alg:"RS256"`, `typ:"pgag-source-notice+jwt"` and the pinned `kid`.
+Its payload contains **exactly** `iss`, `aud`, `sub`, `iat`, `exp` and `notice`.
+`notice` has the existing `pgag-source-access-notice-v1` shape and must match the
+configured source. `iss`/`aud`/`sub` match the profile exactly; audience arrays
+are not accepted. `iat` and `exp` are integer NumericDates, with
+`iat <= now < exp` and `0 < exp - iat <= 300` seconds, without clock leeway.
+Duplicate JSON keys, non-finite values, unrecognized headers/claims, remote-key
+hints, private keys and algorithm substitution are rejected. Do not place SQL,
+business payloads, URLs for key retrieval or credentials in either envelope.
+
+The trusted producer can sign its already-validated claims with the existing
+PyJWT interface; private-key management is outside pg_agmemory:
+
+```python
+token = jwt.encode(
+    {
+        "iss": profile.issuer, "aud": profile.audience, "sub": profile.subject,
+        "iat": issued_at_integer, "exp": issued_at_integer + 60,
+        "notice": durable_notice.model_dump(mode="json"),
+    },
+    source_private_key,
+    algorithm="RS256",
+    headers={"typ": "pgag-source-notice+jwt", "kid": profile.key_id},
+)
+delivery = {"format": "pgag-signed-source-notice-v1", "token": token}
+```
+
+Here `durable_notice` is the producer's persisted decision, not a sequence
+allocated by delivery code. Keep the private key on the producer side and use
+restricted regular files for delivery; no private-key file is needed by the
+receiver. Never copy source signing credentials into the Memory database.
+
+The result distinguishes `notification_signature_verified:true` from
+`source_authorization_verified:false`; `access` contains the usual coordinator
+result. Authentication proves the pinned signer made the assertion, not that
+pg_agmemory independently queried an upstream entitlement service. The outer
+token lifetime is checked on receipt; database time independently enforces the
+notice's original verification time and lease expiry when applying it. Waiting
+for the database does not refresh either timestamp. Invalid signatures or
+misrouted messages never reach the database and do **not** revoke an existing
+lease; that lease still expires normally. A valid typed notice can atomically
+deny for a sequence gap or invalid lease, returning its result with exit 1.
+An explicitly requested denial succeeds normally.
+
+Keep producer sequence and notice content durable across delivery failures.
+Re-signing the **same** notice with a new delivery lifetime does not renew its
+lease, consume another sequence, or undo an emergency revocation. An expired
+delivery itself is rejected, including for a duplicate notice. A fresh notice
+requires an actual new source decision, not an invented retry cursor.
+Commit-unknown errors retain their existing classification; inspect state and
+explicitly retry only a still-valid authenticated delivery. There is no second
+receipt table or distributed transaction. Existing database audit records the
+administrator role and normalized notice digest, not the signing key or JWT.
+Secure transport, private delivery-file retention and signer audit are the
+operator's responsibility; signatures do not encrypt files.
+
+This receiver closes the local signature/routing boundary. Source-specific
+production connectors and reliable transport/outbox operation are not supplied.
+The supported explicit-retention pilot uses the bounded source-purge path below,
+not arbitrary global source discovery. Automatic shared-business retention stays off.
+
+### Registered dataset readers
+
+`pg-agmemory source-dataset` provides bounded **administrator-only** discovery
+and emergency revocation for an exact tenant/source-system/dataset. It uses
+existing schema-21 bindings and grants; there is no new migration, background
+fanout, source authenticator or Native reader endpoint.
+
+```bash
+pg-agmemory source-dataset get \
+  --tenant-id "$TENANT_ID" --source-system "$SOURCE_SYSTEM" --dataset-id "$DATASET_ID"
+# Inspect all targets; copy access_epoch and target_digest from that result.
+pg-agmemory source-dataset revoke \
+  --tenant-id "$TENANT_ID" --source-system "$SOURCE_SYSTEM" --dataset-id "$DATASET_ID" \
+  --expected-access-epoch "$ACCESS_EPOCH" --expected-target-digest "$TARGET_DIGEST"
+```
+
+Use `PGAG_ADMIN_DATABASE_URL` and trusted configuration, never routing values
+chosen by a prompt or unverified source message. Identifiers retain the binding's
+whitespace normalization and case-sensitive equality. Discovery includes every
+registered subject/scope for that dataset, ordered by scope/principal, up to
+**100 bindings**. An empty match reports `source_dataset_not_bound`; more than
+100 reports `source_dataset_target_limit`, without truncation or partial writes.
+This is not a claim to discover unregistered readers or every retained snapshot.
+
+The target digest binds the tenant, dataset and complete ordered binding
+identities, not a wall-clock time or permission snapshot. New denied bindings
+can change that set without changing the access epoch, so **both** the digest
+and epoch must match before any revocation. A mismatch requires a fresh
+inspection, not an automatic retry. The digest is a consistency token, not a
+signature or authorization credential. Membership removal, per-target access
+audit and epoch changes share one transaction and tenant response barrier.
+Each removed membership advances the epoch once; absent memberships do not.
+An expired but still configured grant is removed. A failure on a later target,
+including epoch exhaustion, rolls back earlier changes too.
+
+Only registered reader memberships are affected; maintenance identities,
+unregistered members and other datasets/tenants remain untouched. Audit those
+other grants separately. Source decision/cursor/event history is **unchanged**:
+an old stored `allow` may coexist with empty current effective permissions.
+The result explicitly reports `coverage:"registered_readers_only"`,
+`source_notices_changed:false`, `physical_purge:false`,
+`durable_dataset_block:false` and `source_authorization_verified:false`.
+An exact replay of the last source notice cannot restore the removed grant,
+but a later valid contiguous allow **can**, including an already in-flight
+notice with an unexpired lease. Pause upstream coordinators if the emergency
+denial must persist. This command does not pause them or fabricate a terminal
+source-deletion notice. New bindings are not blocked.
+
+On an uncertain commit, inspect current memberships and ordinary access audit
+before deciding on another explicit operation. There is no batch receipt/retry
+protocol or cross-database transaction. Physical source-to-memory discovery,
+terminal dataset deletion/purge fanout and authenticated upstream notification
+transport remain separate work; automatic shared-business retention stays off.
+
+### Planned source snapshot purge
+
+`source-purge` closes the **explicit-retention pilot's** deletion path without
+inventing source events or interpreting a dataset revocation as permission to
+delete arbitrary task memory. It is an administrator command using existing
+schema-21 canonical rows, capture policies, source bindings and Native deletion.
+It does not require a new migration or an SDK dependency in the core package.
+
+Before planning, apply genuine terminal `deleted` source notices to every
+registered reader in the dataset. Stop the source producer and explicitly set
+each dedicated scope's capture policy to `enabled:false` with `scope-capture`;
+retain its other policy fields. Ordinary dataset emergency `revoke` is not a
+substitute for terminal source deletion. These preparation steps are separate
+transactions: if one fails, keep clients stopped and reconcile it; no command
+pretends the preparation is a cross-database atomic operation.
+
+```bash
+umask 077
+pg-agmemory source-purge plan \
+  --tenant-id "$TENANT_ID" --source-system "$SOURCE_SYSTEM" --dataset-id "$DATASET_ID" \
+  --maintenance-principal-id "$MAINTENANCE_ID" > "$PRIVATE_PLAN_RESULT"
+jq '.plan' "$PRIVATE_PLAN_RESULT" > "$PRIVATE_PLAN"
+pg-agmemory source-purge apply \
+  --tenant-id "$TENANT_ID" --source-system "$SOURCE_SYSTEM" --dataset-id "$DATASET_ID" \
+  --maintenance-principal-id "$MAINTENANCE_ID" --plan-file "$PRIVATE_PLAN"
+```
+
+Use private regular files and `PGAG_ADMIN_DATABASE_URL`; plans contain memory
+identifiers and digests, not snapshot text. The maintenance principal must
+currently have read/delete permission on every selected scope. Administrative
+discovery does not bypass that deletion boundary: execution switches the same
+connection to the actual `pgag_runtime` role and binds the maintenance identity
+before using `MemoryService.forget`. The tenant response barrier spans discovery,
+runtime-role checks, deletion, commit and result delivery.
+
+The entire operation is bounded to **100 registered reader bindings, 32 scopes
+and 100 snapshot roots**. Each scope must represent one exact source identity
+and have an explicitly disabled capture policy. Every canonical episode in
+those scopes must be an `external-snapshot-v1` snapshot whose envelope agrees
+with its physical scope, source identity, observation time and content digest.
+Mixed, malformed or unrelated episodes cause an explicit refusal; they are not
+silently skipped or deleted. This physical-scope check is stronger than
+`ExternalSourceMemory.read_snapshot`, whose Native explanation alone cannot
+prove scope. Too many targets fail without partial application. An empty set
+of registered scopes is an error; registered scopes with no remaining episodes
+produce an explicit empty plan, not a fabricated deletion receipt.
+
+Application requires the exact deterministic plan, both tenant epochs and its
+binding/root inventory to match current state. Capture stays disabled, so normal
+Native observe cannot race a new snapshot into a completed inventory. Changes
+to grants, source bindings, deletion state or payload identity require a fresh
+plan. Existing Native provenance closure removes dependent assertions, graph
+evidence, checkpoints, working state and effects within its own bounded deletion
+contract. It retains object identities, tombstones, source-event fences, audit
+and the Native deletion receipt; it does not execute a tool or a model.
+
+The plan digest derives a stable Native idempotency key. After an uncertain
+commit, explicitly retry the **same plan** to reconcile the original receipt;
+do not synthesize a new plan/key and treat it as the missing operation. A replay
+reports the historical planned roots, not proof that every possible future
+dataset scope is empty. The result reports `coverage:"planned_source_snapshot_roots"`,
+`capture_reenabled:false` and `backup_status:"operator_managed"`.
+No path automatically reopens capture, source grants, clients or restored
+checkpoints. New dataset scopes outside the registered inventory are not
+globally prohibited; the trusted source producer must honor terminal deletion.
+
+Backup expiration, copied/exported payloads and upstream storage remain operator
+responsibilities. Recovery still requires exact source-binding/history equality:
+an older backup whose source authority differs from the signed latest reference
+is refused, not repaired by replaying notifications. An authenticated Native
+deletion manifest handles the supported unchanged-authority purge history before
+any explicit service restart. This is the bounded pilot, not arbitrary
+source-system disaster recovery or automatic shared-business retention.
+
+The composed pilot keeps the **trusted publishing harness** separate from the
+lease-bound reader. Maintenance may author source-scope checkpoints for readers;
+its SDK client/credentials must never be exposed to those readers or an
+untrusted planner. Reader grants remain read only. Independent agent task
+checkpoints use that agent's own task scope. Native checkpoint references and
+the LangGraph bridge remain single-scope; the pilot does not weaken this
+boundary or claim arbitrary cross-scope checkpoint composition.
+
+### Schema 21 upgrade and recovery boundary
+
+Build from tag `v0.3.1` and use matching service, SDK, CLI, MCP, hook and worker
+components. The default runtime remains framework-free; install `[langgraph]`
+only in the trusted harness. The supported pins remain Python 3.12.14,
+PostgreSQL 18.6, pgvector 0.8.6 and optional patched AGE `72707aa`.
+This is a source release, not a hosted service or a published PyPI/registry image.
+
+Stop/drain API, workers and coordinators before migration and retain the old
+source/component identity with protected backups. Apply the complete 1–21
+ledger using the new administrator CLI, then use matching new components.
+Source rollback alone cannot downgrade the database. SQL remains default.
+Existing schema-19/20 graph-generation history remains readable but stale;
+schema-20 AGE projection receipts/artifacts cannot authorize serving under
+schema 21. Explicitly disable the old projection and build/record/publish a
+current schema-21 artifact before opting back into AGE. Never modify the
+published M3 tag, old migration files or historical qualification artifacts.
+
+Processing/recovery fingerprints include both source-access tables. This first
+increment treats their complete state/history as exact canonical recovery
+content: **changed source authority since a backup is not imported by
+`recovery-apply`**. An old backup with a different cursor, binding or application
+record is refused rather than regressing an authorization sequence. Unchanged
+state can round-trip with existing isolated recovery, but does not authorize
+automatic startup or upstream lease renewal. Keep serving stopped until current
+source authorization and deletion obligations have been independently
+reconciled. General source-authority history replay remains separate work.
+
+The schema-21 graph resource recipe has a new release identity and no
+historical measurements are relabeled. The `v0.3.1` release recipe is
+`M4-bounded-native-graph-v4.1`, digest
+`f6385353f5364cc3db6a2d2a688f0356533e077de9e999271d364535bd86fa16`;
+its workloads and thresholds are unchanged. The `v0.3.0` (`a869629`) recipe is
+retained separately as `examples/graph-resource-profile-m4-v4.json` (digest
+`cba4b77ce48090e5e675406fd3a26d6d1f4be1a8efbaa7837f4a1cd76f0aff55`), and the
+frozen M3 v2 recipe as `examples/graph-resource-profile-m3-v2.json`; old
+measurements still belong to their old commit/schema/profile, not the new
+release build.
+
+For rollback, the feature checkpoint is `2ef4539`, the versioned candidate
+`dfe5d47`, the `v0.3.0` qualified implementation `a869629` (tag `v0.3.0`), and
+the `v0.3.1` qualified implementation `b2fa023`. Keep protected pre-upgrade
+backups and their matching components, but never serve an old backup until
+current deletion/source obligations are reconciled. Schema-20 components must
+not be pointed at schema 21. Roll forward with matching components after a
+schema upgrade; source checkout alone is not a database downgrade or restored
+authorization. No release command resumes clients or replays external effects.
+
+## M4 external-source snapshot pilot
+
+The optional Python SDK adapter `pg_agmemory.external_source` stores **explicit,
+historical observations**, not current business values. It needs only the
+existing `[sdk]` extra; there is no new service endpoint, migration, source
+provider, credential store, background collector or automatic model call.
+The source integration is caller-owned and is not a postgresem connector.
+
+Use one dedicated scope for a trusted `(source_system, dataset_id,
+source_subject)` binding. `SourceBinding` is startup configuration, never
+selected by a prompt or source result. `ExternalSnapshot` records semantic
+revision, query ID, observation time, ACL version, sanitized snapshot text and
+its SHA-256 digest. Text whitespace is significant. The versioned
+`pgag-external-snapshot-v1` envelope is stored as canonical JSON in an ordinary
+episode, so existing provenance, deletion and logical-backup rules apply.
+Evidence quotes must match that stored JSON, including escaping, rather than a
+reconstructed unescaped text value. This is not a new server-side metadata index.
+The digest detects inconsistent
+payloads; it is **not** a signature, proof of source authority, grant, or proof
+that an upstream ACL check happened. Callers must supply opaque, non-secret
+identifiers and perform consent checks and secret/PII removal before capture.
+
+Every snapshot has `requires_refresh:true` and authority `external_observation`.
+A current answer requires a fresh source query under the current source
+principal, even while a Memory read lease is valid. `read_snapshot` validates
+the declared envelope/binding/digest after Native authorization, not an
+independent upstream permission check. Native episode explanation has no
+scope field; self-described envelope scope is not proof of its physical scope.
+Restrict the token itself to the dedicated scope. Ordinary Native recall
+continues to return the historical JSON as untrusted episode content.
+
+### Source authorization leases and revocation
+
+The snapshot-only deployment profile reuses **server-enforced, expiring scope
+membership**, not a client-only check. A trusted coordinator validates source
+authorization and maps it to a read-only Memory principal grant. Use a separate,
+restricted maintenance identity for capture/deletion; never give that identity's
+token or the administrator DSN to the serving reader or planner. Audit every
+grant in this dedicated scope and remove permanent/broader reader grants.
+Do not mix unrelated task memory into a source-bound scope.
+
+For an **unbound** snapshot-only target, the existing manual procedure is:
+
+```bash
+# Privileged coordinator only; all IDs/epoch/expiry come from trusted configuration.
+pg-agmemory scope-access get \
+  --tenant-id "$TENANT_ID" --scope-id "$SOURCE_SCOPE_ID" --principal-id "$READER_ID"
+pg-agmemory scope-access set \
+  --tenant-id "$TENANT_ID" --scope-id "$SOURCE_SCOPE_ID" --principal-id "$READER_ID" \
+  --expected-access-epoch "$ACCESS_EPOCH" --permissions read \
+  --expires-at "$SOURCE_LEASE_END"
+```
+
+For a schema-21 managed binding, use `source-access apply` above instead;
+ordinary `scope-access set` is deliberately refused.
+
+Choose `SOURCE_LEASE_END` no later than the verified source authorization's
+expiry and the operator's short freshness bound. This adapter does not enforce
+a global TTL, authenticate source ACL versions, renew grants, or accept source
+notifications. The coordinator must not renew from cached/unverified ACL data.
+On source denial, revocation or inability to confirm authorization, explicitly
+`scope-access revoke` with the current `--expected-access-epoch`. CAS conflicts
+require a fresh inspection/source check, not an unconditional retry.
+If the coordinator itself is unavailable, access ends at the existing lease's
+expiry. This is bounded staleness, **not immediate upstream synchronization**.
+Direct Native SDK/MCP/hook reads and dependent memories use the same RLS grants.
+Already-delivered context must still be discarded by the host after revocation.
+
+Source deletion uses a recorded successful capture's `memory_id` with Native
+`forget` under the maintenance identity. Keep the authoritative notification and
+target mapping until the deletion receipt confirms completion. Do not guess
+missing targets, bypass receipt/closure limits, or report completion on timeout.
+Native provenance links must reference that original episode so deletion reaches
+assertions and checkpoints; copied text with no provenance is not protected by
+association. A scope revocation hides all its memories without pretending it
+purged them. Do not reactivate restored source scopes until the coordinator has
+revalidated current source authority and reconciled required deletions.
+
+### Capture outcomes and retries
+
+`ExternalSourceMemory.capture` accepts an already-successful, caller-validated
+source observation; it does not execute or certify the business query.
+It returns `source_query_status:"succeeded"` separately from
+`memory_capture_status:"stored"`, `"failed"` or `"outcome_unknown"`.
+Only `stored` contains a Native observation receipt. Other outcomes include the
+SDK's redacted error metadata and are not memory success or a business-query
+failure. Invalid local contracts raise before network I/O; unrelated exceptions
+are not swallowed. There are no automatic retries, extraction or embeddings.
+
+Retain the exact snapshot, consent reference and idempotency key for an explicit
+retry/reconciliation. The source event identity binds source system, dataset,
+subject and query ID; changing a snapshot while reusing that query ID conflicts.
+Use a new query ID for a genuinely new observation, not to bypass an unknown
+capture outcome. A digest/ACL version is not permission to republish a purged
+source. If capture is down, the business result can still be returned as a source
+result, with its memory outcome explicitly pending/failed; ordinary task memory
+does not depend on source-system availability.
+
+[`examples/external_source_memory.py`](../../examples/external_source_memory.py)
+uses only an explicitly approved synthetic fixture and the Native SDK.
+Set its documented trusted `PGAG_*` bindings, persisted query/time/ACL/key inputs
+and `PGAG_SYNTHETIC_CONSENT=yes`, then run
+`uv run --frozen --extra sdk python examples/external_source_memory.py`.
+It reports non-stored capture outcomes explicitly and exits nonzero without
+retrying or printing snapshot text or tokens.
+Automatic long-term retention of shared business data remains **disabled** until
+a trusted upstream authorization/notification coordinator is connected and
+qualified. Provider-specific synchronization, dataset-wide target discovery,
+immediate revocation guarantees and full M4 qualification are not supplied by
+this bounded snapshot adapter.
+
+## M4 LangGraph safe-boundary pilot
+
+The development branch adds an optional **LangGraph 1.2.11** integration, not a
+new service release or completion of M4. Install from this checkout with
+`uv sync --frozen --extra langgraph`. The ordinary service/runtime and core SDK
+do not install LangGraph. Native API v1/schema 20 and the SQL/AGE choices are
+unchanged.
+
+`pg_agmemory.langgraph.LangGraphMemory` binds an already-open `AsyncMemoryClient`
+to one trusted scope/run/branch. Supply the Native API origin and delegated
+bearer token at process startup, never from prompts, recalled content or graph
+state. `observe` remains an explicit admitted/sanitized capture, not automatic
+conversation logging. `recall` must name exactly the bound scope and retains
+the Native budgets, authorization, coverage and untrusted-context semantics.
+
+`build_turn_graph(memory, planner)` compiles the real LangGraph sequence
+`recall -> plan -> checkpoint`. The caller supplies a **pure, caller-owned**
+async planner accepting `CheckpointState` and `RecallResult`; the pilot chooses
+no model, invokes no external tool and grants no approval. Input includes the
+exact expected checkpoint head, event watermark, memory references and a
+caller-persisted idempotency key. Only typed Native checkpoint state is saved,
+with harness `pg-agmemory-langgraph-pilot` version `1`/state schema `1`.
+The graph conservatively adds every recalled item/revision to the declared
+memory references, deduplicates exact pairs, and refuses a union exceeding the
+Native 100-reference bound before planning. This preserves deletion dependencies
+for recalled inputs without asking a model to judge relevance. Callers still
+declare the provenance of the initial state and any other planner inputs.
+No arbitrary LangGraph channels, messages, callbacks, credentials, serializer
+objects or pending scheduler writes are persisted.
+
+`restore` checks scope/run/harness compatibility before the Native restore
+mutation and returns the complete reauthorized envelope for explicit review.
+Use a never-used target branch and a stable restore idempotency key. It does
+not invoke the graph, change the existing binding, execute `next_actions`, or
+clear pending approvals. Inspect `resume_allowed`, `requires_reconciliation`,
+`untracked_effects` and live `tool_effects`; resolve unknown/dispatched effects
+through the existing ledger before starting any new work. A restored branch
+needs a new explicit binding and the returned checkpoint ID as its head.
+This is **not** `BaseCheckpointSaver`, `Command(resume=...)`, arbitrary graph
+resumption, exactly-once external execution, or replay of a previous node.
+
+Failures propagate without retries or success-shaped defaults. Capture and
+checkpoint are separate transactions: failed recall/planning/checkpointing does
+not undo an earlier observation. On an ambiguous mutation outcome, retain the
+exact payload/key and reconcile through the Native SDK; do not rerun the whole
+graph or blindly call a planner/tool again. Recheck permissions/source freshness
+on subsequent operations and discard already-delivered context after revocation;
+the service cannot revoke a Python object already handed to a caller.
+
+See [`examples/langgraph_memory.py`](../../examples/langgraph_memory.py) for the
+synthetic, deterministic, no-model example. Supply trusted `PGAG_API_URL`,
+`PGAG_API_TOKEN`, `PGAG_SCOPE_ID`, fresh `PGAG_RUN_ID`/`PGAG_BRANCH_ID`, and explicit
+`PGAG_SYNTHETIC_CONSENT=yes`, then run
+`uv run --frozen --extra langgraph python examples/langgraph_memory.py`.
+The token needs read/write access to that preprovisioned disposable scope.
+The example carries the returned reference union into the next turn and uses
+LangGraph's typed `ainvoke(..., version="v2").value` result.
+It disables external LangSmith
+tracing; host applications must likewise review tracing/callback configuration
+before handing memory to a framework. The framework dependency includes its own
+optional tracing clients, but this pilot does not authorize telemetry egress.
+General harness scheduling, automatic triggers, external-source connectors,
+postgresem/reranking and full M4 qualification remain separate work.
+
+## M3 graph MVP deployment
+
+The M3 source-release contract is **service 0.2.0 / Native API v1 / schema 20**,
+capability stage `m3-graph-mvp`. Native Linux amd64/arm64 use Python3.12.14,
+PostgreSQL18.6, pgvector0.8.6 and the separately pinned AGE72707aa source when
+AGE is selected. This is a controlled-deployment graph MVP, not production,
+HA/PITR, RPO/RTO or arbitrary-history restore certification.
+
+Build the service from the qualified source tag; no hosted service, PyPI package
+or published registry image is implied. Use matching SDK/MCP/hook/worker
+components. API v1/schema20 staying unchanged is not a promise of mixed-service-
+version compatibility. Default SQL requires no AGE installation. To select AGE,
+use the patched image, current verified artifact and explicit publication below;
+the old rc0 image and fixed-hop experiment are not alternatives.
+
+Before upgrade, drain API/workers, stop automatic restart, and retain protected
+backups with the exact source/component identity. Run `pg-agmemory migrate` with
+the administrator DSN and verify the **complete1–20 ledger**, not only MAX(version).
+There is no new migration from0.1.3/schema20; M2/schema18 needs019/020. Schema19
+generation receipts remain authenticated/readable but stale; rebuild schema20
+artifacts rather than relabeling them. Keep admin credentials out of runtime
+containers. Source rollback alone does not downgrade a database.
+
+AGE installation is not an in-place upgrade guarantee for an existing unpatched
+extension. Do not manufacture a build stamp or privileged diagnostic to make
+startup pass. Use a matching fresh patched extension and the canonical-only
+restore/rebuild path for the declared scope. Recovery never automatically starts
+an API, worker or model call. An enabled registry in an old backup is not
+authorization to resume it.
+
+The graph resource recipe has a new0.2.0 identity with the same workloads and
+thresholds as the preserved0.1.3 recipe. Original reports retain their original
+commits and profile digests; release promotion does not relabel them.
+The published M2 tag `v0.1.0` and the qualified pre-release checkpoint `37f9c21`
+remain rollback references, each requiring its matching database/artifact state.
+
+## Patched AGE enabled profile
+
+The current contract is **service 0.2.0 / API v1 / schema 20**, stage `m3-graph-mvp`.
+The default remains `PGAG_GRAPH_BACKEND=sql`; `age` is an explicit, bounded profile,
+not a silent fallback or a general production/HA certification. The unchanged
+historical `Dockerfile.age` is **not** the enabled image.
+
+```bash
+docker build -f Dockerfile.age-patched -t pg-agmemory-age:72707aa .
+docker build --target runtime -t pg-agmemory:0.2.0 .
+```
+
+The database image pins PostgreSQL18.6/pgvector0.8.6, public upstream
+`fa109ef1ddb1c7a945a1c340195d650000e49713` and the exact local source changes through
+`72707aab7ce982bf13cad3d102bd869dab07d64b`. Build checks verify the archive, patch
+and resulting Git tree; untracked sibling-repository files are not copied.
+`patches/age/source.json` records all hashes. The image's default command preloads
+AGE. Do not replace that command with one omitting `shared_preload_libraries=age`.
+Use protected persistent storage and a restricted network; never expose the
+administrator DSN to API/worker containers.
+
+Stop/drain API/workers and automatic restart, retain a matching backup, then
+migrate with matching components. Migration 020 adds only a tenant-scoped serving
+registry; it does **not** install AGE. On the patched database, separately run
+`CREATE EXTENSION age` as administrator. Provision the ordinary non-owner,
+NOSUPERUSER/NOBYPASSRLS runtime login as usual. Do not grant graph ownership,
+`pg_read_all_settings`, or arbitrary SQL/DDL privileges to make startup pass.
+
+Startup/readiness checks require the patched build stamp and the optional
+extension's `ag_catalog.pgag_age_preloaded()` diagnostic. That no-argument
+SECURITY DEFINER function has fixed `search_path=pg_catalog` and exposes only a
+boolean for a fixed server setting. It reads no memory tables, accepts no setting
+name and cannot authorize graph data. The runtime verifies its signature,
+extension membership/owner and fixed configuration. The separate immutable
+build stamp is meaningful only with a trusted pinned image, not a cryptographic
+attestation against a malicious database administrator.
+
+First prepare a **current schema-20 recorded head** using
+`graph-generation get/begin`, `graph-artifact export/check`, then
+`graph-generation record` with the exact file digest. Profile/receipt creation
+alone still does not serve a graph. Publish the verified file with both CAS
+revisions (0 means no projection registry yet; a first recorded head normally
+has generation revision 2):
+
+```bash
+pg-agmemory age-projection get --tenant-id "$TENANT_ID"
+pg-agmemory age-projection publish --tenant-id "$TENANT_ID" \
+  --generation-id "$GENERATION_ID" --expected-generation-revision 2 \
+  --expected-revision 0 --file /private/path/graph.json
+
+# Set only on the API deployment that will use the published projections.
+export PGAG_GRAPH_BACKEND=age
+pg-agmemory serve
+```
+
+Publishing atomically builds/analyzes `pgag_age_<generation UUID without hyphens>`,
+installs canonical read policies on both base and child labels with FORCE RLS,
+and sets the enabled registry. It grants runtime SELECT/USAGE only. Replacing a
+projection removes only the prior registry-bound graph in the same transaction;
+errors roll back both DDL and registry. Republishing the same current head
+rebuilds that graph atomically. Do not create or rename these schemas manually.
+After a lost/unknown response, inspect `get`; do not blindly repeat a mutation.
+
+Native `/v1/graph/expand` returns `backend:"age"` and a generation UUID
+`projection_watermark`, not a clock or a constant-time mutation counter.
+Real bounded VLE performs one-/two-hop exploration, then canonical joins enforce
+exact IDs/revisions/directions, current permissions, evidence, temporal bounds,
+cycle exclusion and deterministic budget order. Limits remain 16 seeds, two
+hops and 100 paths; artifacts/projections are bounded to 10,000 nodes and 40,000
+edge revisions. No arbitrary caller Cypher is accepted.
+
+Every request checks the image, immutable-label protections, captured ACL/deletion
+epochs and request-visible canonical topology completeness. Eligible additions
+or revisions require a new generation; an old projection does not silently omit
+newly visible paths. ACL expiry remains evaluated at statement time even when
+the access epoch does not change. These bounded checks can be expensive: no
+constant-time freshness or full-S graph latency claim is made. Statement timeout
+is five seconds, not an end-to-end latency guarantee.
+
+Missing/disabled projections return `graph_projection_unavailable` (409);
+stale topology/epochs return `graph_projection_stale` (409); a runtime build
+mismatch returns `graph_backend_unqualified` (503). No automatic SQL fallback,
+rebuild, widening of visibility, or model call occurs.
+
+```bash
+pg-agmemory age-projection disable --tenant-id "$TENANT_ID" --expected-revision 1
+# Explicit rollback selection, applied by restarting the API with this setting:
+export PGAG_GRAPH_BACKEND=sql
+```
+
+Disable preserves the registry receipt and graph for controlled rebuild. SQL
+selection works without AGE and never drops data. Changing an environment
+variable does not reconfigure an already running API; drain/restart it.
+
+Schema-19 generation receipts stay authenticated, immutable and readable but
+stale after upgrade. Old pending builds can be abandoned; old recorded heads can
+parent new schema-20 generations. Old graph files cannot be relabeled to schema20.
+Take new schema-20 backups and regenerate current recovery artifacts.
+
+**Recovery is deliberately bounded.** Operational snapshots cover 24 tables.
+Without an explicit option, `recovery-apply` still refuses enabled projection
+registries before writes. The disabled-before-backup workflow remains supported
+when that registry stays unchanged in later evidence. Since v0.1.3, an enabled
+baseline can instead use **atomic recovery and disabling**:
+
+```bash
+# Restore in an isolated cluster with APIs/workers/restarts stopped.
+# Replay supported deletion suffixes first, then capture the exact current CAS.
+pg-agmemory processing-recovery export --tenant-id "$TENANT_ID" \
+  --file /private/path/restored-expected.json
+pg-agmemory recovery-apply apply --tenant-id "$TENANT_ID" \
+  --expected /private/path/restored-expected.json --bundle /private/path/latest-bundle.json \
+  --isolated --disable-age-projection
+```
+
+`latest-bundle.json` must have been exported from the independently preserved
+latest authoritative state, not fabricated from the old restored database.
+The recovery key, canonical content, job identities, generation history and
+entire projection receipt must still match their signed reference. The option
+does not import a missing/newer generation or tolerate a changed registry.
+Isolation is operational: deny application network access and stop automatic
+restarts before restore; `--isolated` is an acknowledgment, not a network fence.
+
+Within one transaction, recovery verifies the **exact** latest operational and
+canonical fingerprints, then disables the matching enabled registry with its
+normal revision+1 guard. It preserves the generation, artifact/input digests and
+physical graph, verifies that only the projection fingerprint changed, and
+rolls back everything on any failure. No AGE query, graph DDL, model call or
+activation occurs during this operation.
+
+For a **canonical-only** backup that deliberately omits rebuildable AGE catalog
+and projection data, reinstall AGE from the same trusted patched image after
+restore; never restore or repair graph OIDs/catalog counters by hand. The
+projection registry and canonical generation history remain part of the backup.
+The restored registry can be disabled by the operation above even when its
+physical graph is absent. An enabled receipt is not proof that its graph exists
+or is fit for serving.
+
+The dedicated drill uses PostgreSQL18 `pg_dump --format=custom` with the explicit
+exclusions `--exclude-extension=age --exclude-schema=ag_catalog
+--exclude-schema='pgag_age_*'` and verifies the archive manifest contains no AGE
+extension/catalog/projection entries. It rejects unrelated AGE graphs rather than
+silently dropping them from this bounded memory-only profile. A fresh restore
+requires `CREATE EXTENSION age` from the patched image and schema USAGE on
+`ag_catalog` for `pgag_runtime` before runtime diagnostics; table-read policies and
+grants are recreated by the publisher, never replaced by ownership or BYPASSRLS.
+This is an explicit backup mode, not an automatic retry after full-AGE restore
+failure. Full-AGE catalog round-trip currently remains unqualified.
+
+The response deliberately reports `processing_state_matches:false`,
+`operational_state_restored:true`, `age_projection_disabled:true`,
+`projection_rebuild_required:true` and the single difference
+`memory_ops.age_projection`. This is a verified recovery followed by an explicit
+local disabling transition, **not** byte equality with an enabled reference.
+An absent/already-disabled registry produces no such transition and reports
+matching state. Lost/unknown outcomes require a fresh state export and receipt
+inspection; do not blindly retry an old CAS or bypass a mismatch.
+
+Keep services isolated. Confirm current canonical deletion/ACL/accounting state
+and that AGE reads refuse the disabled projection. Then build/check/record a
+current artifact and explicitly `age-projection publish` using the new registry
+revision; source changes require a new child generation, never relabeling an old
+artifact. If the old physical graph was deliberately omitted, add
+`--rebuild-missing` to `age-projection publish`. This explicit option requires an
+existing **disabled** registry, both its physical schema and AGE graph-catalog
+entry to be entirely absent, both current CAS revisions and a verified current
+artifact. Partial catalog/schema presence is rejected, not repaired; a graph
+that still exists must use ordinary publication. Successful missing-graph
+publication reports `rebuilt_missing_projection:true` and never drops another
+graph as a substitute. Only separately approved startup may resume clients. Missing/newer
+canonical content, changed generation histories, arbitrary restore histories,
+HA/PITR and automatic reactivation remain unsupported. Exported artifact
+retention/deletion remains operator-owned.
+
+The reproducible isolated qualification is:
+
+```bash
+bash scripts/test-age-patched-containers.sh container
+bash scripts/test-age-enabled-containers.sh container
+bash scripts/test-age-recovery-containers.sh container
+```
+
+The first retains the old probe's expected results against the fixed source.
+The second uses fresh independent test/HTTP clusters, the actual non-root runtime,
+the real admin publisher and native HTTP selection. Docker/native CI runs the
+same helpers on amd64 and arm64. Logs/images/digests distinguish this profile
+from the old failed rc0 and rejected fixed-hop experiment.
+The third destroys the source before actual canonical-only restore, verifies
+recovery-key/canonical identity, quarantines the enabled receipt, checks disabled
+HTTP refusal and explicitly rebuilds before current/historical native-SQL
+comparison and purge/ACL negative checks. Dumps, credentials and private fixture
+files are removed; content-free reports retain source identity and exclusions.
+
+The enabled and recovery helpers accept `PGAG_AGE_RUNTIME_IMAGE` for an explicitly
+selected, trusted non-root runtime built from the matching source. Without it,
+they build the runtime themselves. Both record the selected image identity;
+caller-supplied runtime images are never removed by cleanup. This also permits
+an independently built runtime when a local container builder cannot transfer
+the repository's allowlisted build context. Do not substitute an older image
+merely because its service version matches.
+
+## Native graph resource profile
+
+`examples/graph-resource-profile.json` declares a separate, graph-only profile:
+chain, fanout and multiseed graphs at 12 and 64 visible nodes, with hidden-scope
+data retained in the same projection. The database receives 6 vCPU/24 GiB and
+the application 2 vCPU/8 GiB, plus any separately recorded VM overhead CPUs.
+Each of the six strata uses three warmup pairs and
+30 measured pairs, alternating SQL-first and AGE-first, with the existing
+two-hop/100-path bounds. The target remains **p95 strictly below 1,500 ms** for
+every stratum, conservatively including connection, tenant barrier and commit.
+Do not substitute a per-query timer for that whole-operation gate.
+
+This is not the M2 S mixed workload, a cold-cache test, a concurrency guarantee
+or proof that all 10,000-node/40,000-revision artifact limits are economical.
+Before accepting timings, both backends must return the exact independently
+expected canonical IDs, revisions, ordered paths and coverage, with permission
+and historical controls. Warmups and failed/incomplete samples are not counted
+as successful measurements. Build/publication, projection footprint, statement
+counts and the full visible-topology freshness proof are reported separately.
+
+The benchmark never disables RLS, skips the canonical proof, changes planner
+settings to hide cost or calls a model. SQL remains an explicit deployment
+selection, not an unreported fallback for an AGE measurement. Current per-request
+freshness is a bounded proof, **not constant-time mutation tracking**; a later
+implementation change requires its own semantic and cost evidence. Reports that
+miss a threshold or a required sample remain failed, not a reduced qualification
+with retrospectively smaller fixtures.
+
+Run from a clean committed checkout; the default runner builds an immutable
+`git archive` snapshot. The output must be a new private project-relative
+directory, normally under ignored `.review-artifacts`:
+
+```bash
+bash scripts/measure-graph-resources.sh .review-artifacts/graph-resources-v1
+# Docker uses an explicit empty mode argument:
+bash scripts/measure-graph-resources.sh .review-artifacts/graph-resources-docker '' docker
+# Short diagnostics deliberately never qualify:
+bash scripts/measure-graph-resources.sh .review-artifacts/graph-preflight --preflight container
+```
+
+`--development` executes the full recipe using working files but remains
+non-exact/unqualified. `--preflight` shortens sampling and also remains unqualified.
+The canonical profile digest is
+`37b0379d66341047d2def85621feff9f949cc5a42e3826d3746f51c175e0db0d`
+for the0.2.0 `M3-bounded-native-graph-v2` identity;
+the runner rejects altered profile fields and mismatching runtime service/schema.
+Every raw sample retains safe error codes, expected-result digests and timing
+boundaries; no raw SQL, source text or credentials are emitted into the report.
+Warmup exclusion, order, both backend counts and all six strata are rechecked
+from raw records, not trusted cached summary flags. A diagnostic report or an
+incomplete/interrupted run cannot claim qualification. Export/publication time
+includes the packaged administrator CLI overhead and is not a pure DB timer.
+
+The current bounded implementation deliberately retains the complete per-request
+proof. Passing this profile alone does not justify replacing it with a mutation
+counter, skipping physical-projection checks or claiming constant-time freshness.
+Larger graphs, more seeds, concurrent writers and a full-S co-resident dataset
+need separately declared measurements before expanding the supported cost claim.
+
+The preserved0.1.3/v1 profile has digest
+`c89ed11ad1fc31038b2e168a56309c27d01521a627f2fed2e7b4ac6852fb2212`.
+Only the profile name and service version change in v2; workload and gates do not.
+Use the corresponding historical source checkout to reproduce v1, not an edited
+v2 report. The release runs its new profile again with committed0.2.0 inputs.
+
+## Graph generation metadata (schema 19)
+
+This section records the schema-19 introduction. For current schema-20 versions,
+artifact regeneration and AGE selection, follow the enabled profile above.
+
+Development components are **service 0.1.1 / API v1 / schema 19**, capability
+stage `m3-graph-generation-metadata`. The published M2 tag remains v0.1.0/schema18.
+Drain API/workers and automatic restarts, retain a protected matching backup,
+run `pg-agmemory migrate` as administrator and verify the complete 1–19 ledger.
+Deploy matching clients/adapters/workers, preserve the admin recovery key, take
+a fresh backup and regenerate schema-19 deletion/processing/application artifacts.
+Old schema-18 artifacts are rejected, not relabeled. Source rollback alone
+does not downgrade a database.
+
+The new administrator CLI accepts one closed JSON request on stdin (at most
+32 KiB UTF-8), with `PGAG_ADMIN_DATABASE_URL` supplied privately. It neither
+loads AGE nor contacts a model. The runtime role cannot read/write the two
+generation tables. This is not a public Native resource or a backend selector.
+Replace placeholders below with actual UUIDs/digests and use the revision/input
+digest returned by `get`, not invented values:
+
+```bash
+printf '%s\n' '{"operation":"get","tenant_id":"TENANT_UUID"}' | pg-agmemory graph-generation
+
+printf '%s\n' '{"operation":"begin","tenant_id":"TENANT_UUID","expected_revision":0,"generation_id":"GENERATION_UUID","expected_input_digest":"INPUT_DIGEST_64_HEX","profile_digest":"PROFILE_DIGEST_64_HEX"}' | pg-agmemory graph-generation
+
+printf '%s\n' '{"operation":"record","tenant_id":"TENANT_UUID","expected_revision":1,"generation_id":"GENERATION_UUID","expected_input_digest":"INPUT_DIGEST_64_HEX","artifact_digest":"ARTIFACT_DIGEST_64_HEX"}' | pg-agmemory graph-generation
+```
+
+`get` starts at revision 0 with no rows/head/build. `begin` reserves a supplied
+generation UUID against both the observed revision and source digest. Only one
+build may be pending per tenant. `record` requires the same pending generation
+and input plus the current ledger revision; it records an operator-supplied
+artifact digest, advances the recorded head and clears the pending build.
+Previous records remain immutable. A different graph/ACL/deletion state rejects
+completion, leaving the pending build available for explicit abandonment.
+Profile/artifact digests bind declarations; they do not verify external bytes,
+model quality or a graph's usability.
+
+To discard a pending build, send `operation:"abandon"`, `tenant_id`,
+`expected_revision`, `generation_id` and a 1–256-character `reason`, with no
+digest arguments. It does not scan source data, so it works after source growth
+exceeds capture limits; input/source-match fields are null, not guessed current.
+Reasons must not contain source text or credentials: receipts are immutable
+operational metadata, not general memory storage. There is no automatic retry,
+expiry, pruning, producer job or graph activation. After an unknown/lost command
+response, use `get` to reconcile; do not silently mint another generation.
+
+All commands hold the tenant barrier through commit/output. Input capture uses
+seven fixed, graph-relevant canonical selections, current access/deletion epochs
+and the admin recovery key. Stored fingerprints expose counts/hashes, not source
+content. Shared capture bounds are 1,000,000 rows per table, 256 MiB serialized
+input total and 30 seconds, plus the normal per-statement database timeout.
+This administrative scan is not a hot-read watermark/cache. A tenant may retain
+at most 10,000 generation records in this first bounded contract.
+Current permissions and statement-time expiry must still govern every future
+graph read; `source_matches` does not grant authority.
+
+**Every response says `artifact_verified:false` and `serving_enabled:false`.**
+`recorded` means a receipt exists, not that a graph was built, verified, published
+to clients or activated. The expensive fixed-hop and unqualified native-VLE
+strategies stay disabled. Generation metadata is backend-neutral so a later
+qualified strategy need not replace the input/receipt contract.
+
+For recovery, these tables join the 23-table processing snapshot and the strict
+content comparison, but are excluded from replacement rows. The v6 isolated
+drill restores an unchanged, nonempty generation history, replays newer purges
+and restores latest ACL/accounting; the old head remains stale and non-serving.
+If generation history changed after the backup, the present application path
+refuses it before writes. Keep a sufficiently recent backup; neither rewriting
+immutable receipts nor importing unverifiable graph artifacts is supported.
+Actual graph-data rebuild/reconciliation and production HA/PITR remain separate.
+
+## Canonical graph artifacts
+
+`pg-agmemory graph-artifact` is an admin-only, backend-neutral build-input
+export/check command introduced at **service 0.1.1 / API v1 / schema 19**.
+Current service 0.2.0 emits schema-20 files; the same commands/bounds apply. It makes no schema
+change and does not build/activate an AGE graph. Supply `PGAG_ADMIN_DATABASE_URL`
+privately. An existing pending generation or current recorded head is required;
+unknown, abandoned and superseded generations are refused.
+
+1. Use `graph-generation get/begin` as above to reserve a generation and input.
+2. Export and check its artifact using the current ledger revision:
+
+```bash
+pg-agmemory graph-artifact export --tenant-id TENANT_UUID \
+  --generation-id GENERATION_UUID --expected-revision 1 --file /private/path/graph.json
+pg-agmemory graph-artifact check --tenant-id TENANT_UUID \
+  --generation-id GENERATION_UUID --expected-revision 1 --file /private/path/graph.json
+```
+
+3. Record the returned `artifact_digest` using `graph-generation record`. This is
+   a separate CAS operation; if the source or ledger changed, it refuses the
+   receipt. A file left behind by failed recording is not a serving artifact.
+
+Export/check leave the ledger unchanged. After successful recording, use its
+new revision (normally 2 for the first generation) to check the old file or
+export to a **different nonexistent path**. The bytes and SHA256 are identical
+while that head and canonical input remain unchanged; generation state and
+ledger revision are deliberately not part of the file. If data/ACL/deletion
+epochs changed, create a new generation rather than relabeling the old one.
+For unknown/lost output delivery, use `get` and `check`; do not overwrite or
+silently replace files or generation identities.
+
+Format `pgag-graph-artifact-v1` contains the tenant/generation/parent/profile
+binding, matching-schema input fingerprints, canonical nodes and edge-revision history.
+Nodes carry ID, scope and creation time. Edges carry ID/revision, scope,
+source/target, allowlisted predicate and half-open valid/system intervals.
+They are ordered uniquely with same-scope endpoints. No label, source payload,
+quote, model response or secret is serialized. All retained tenant topology is
+included: **this is a private administrator artifact, not a principal-authorized
+query result**. A future graph reader must apply current canonical permissions,
+source visibility, deletion and statement-time expiry on every traversal.
+
+The signature is HMAC-SHA256 under the private recovery key, domain
+`pgag-graph-artifact-v1:` followed by canonical unsigned JSON and its final newline.
+The file digest is SHA256 of the full canonical signed JSON plus final newline.
+`check` authenticates that binding **and** recomputes exact current canonical
+content; a valid signature alone, a byte hash alone or a self-declared profile
+cannot certify arbitrary graph data. A recorded head additionally requires the
+file digest already stored in its receipt.
+
+Successful export/check reports `artifact_verified:true` and
+`serving_enabled:false`. Verification is narrowly scoped to these canonical
+bytes; it does not change the generic generation receipt's
+`artifact_verified:false`, activate a backend, prove access for another principal,
+or certify an external extension. There is no file importer, public API endpoint,
+automatic rebuild, pruning or inference call.
+
+Bounds are **10,000 nodes, 40,000 edge revisions and 16 MiB per artifact**.
+Canonical construction is bounded to 30 seconds, plus existing input-capture
+bounds and per-statement timeouts. These are not whole-filesystem-I/O deadlines.
+Both commands hold the tenant barrier through read-only snapshot validation and
+output; export writes only after the read-only transaction commits. A file and
+a later metadata write are not transactionally atomic across storage systems.
+
+Export uses exclusive creation with mode 0600, refuses an existing file/symlink,
+flushes file and directory metadata, and on write failure removes only its own
+new file if its inode still matches. An externally replaced path is never
+deleted; cleanup failure is explicit. `check` accepts only a regular file with
+no group/other permissions, refuses final symlinks and oversized/malformed
+input, and never repairs content silently. Use a trusted private directory and
+protect artifacts/backups as operational metadata. Purging database memory does
+not erase already exported files; operator retention/deletion still applies.
+Restoring an older file does not bypass current source/ledger checks or authorize
+service activation.
+
+## M3 AGE qualification profile
+
+The following is the retained **historical rc0 experiment**, not the separately
+patched enabled profile above. Its failure and disabled strategy remain intact.
+
+This is an **optional, disposable development profile**, not a service backend,
+application migration or production image. The ordinary Dockerfile still builds
+the same core runtime; only its test stage includes the AGE probe fixtures.
+No AGE library or configuration is added to ordinary API/worker startup.
+
+`Dockerfile.age` pins the existing PostgreSQL 18.6/pgvector 0.8.6 image and the
+[official PG18/v1.8.0-rc0 asset](https://github.com/apache/age/releases/tag/PG18/v1.8.0-rc0).
+The tag resolves to `e43dc1a12b78fba4acef9835b2b10379b8d243b4`; the release archive
+SHA256 is `555736a31974255223778959ca8bcd9cb710b93a8fab1d846eaf3e84704b9417`.
+The exact PostgreSQL server-header package is required. The tag's rc0 suffix is
+not hidden by its 1.8.0 release title or extension catalog version.
+
+```bash
+# Fresh owned containers only; never point this profile at an application database.
+bash scripts/test-age-containers.sh container
+# On a Docker runner, use the same helper with docker instead.
+```
+
+The helper builds the pinned extension, checks its offline harness contracts and
+starts a fresh dedicated database with `shared_preload_libraries=age`. Preloading
+is necessary for this profile; the restricted reader does not receive permission
+to LOAD libraries, own labels or bypass RLS. It authenticates as a NOINHERIT login
+and explicitly SET ROLEs to the restricted `pgag_runtime`. This probe role is
+created only in its fresh cluster, not the application's existing runtime role.
+Base and child labels all have forced RLS. Query values use prepared agtype maps;
+graph names, labels and templates are fixed harness constants.
+
+**Current measured result on Linux/aarch64: qualification fails (exit 1).**
+Six of the original 19 checks fail for bounded native variable-length Cypher,
+including `*1..1`, `*1..2`, prepared reuse and traversal with no edge read policy.
+Direct label SQL and explicit fixed-hop queries pass. The follow-up separates
+40 passing fixed one-hop/prepared/context/deny-all/host-expansion checks, while
+preserving the original VLE failures and the nonzero exit. Synthetic actor policy
+context changes are not role-switch or canonical membership qualification.
+The next candidate uses fixed one-hop templates plus bounded host traversal,
+never VLE. It still requires actual canonical ACL/time, generation and oracle
+integration; `adapter_qualified=false` remains explicit.
+
+Exit 0 means all this probe's bounded checks passed, not production approval;
+1 means qualification failed; setup/input failures exit nonzero (reported as 2
+by the Python probe). Do not turn the observed nonzero result into an enabled
+backend or silently filter the leaked paths. Core SQL remains the only enabled
+backend. No model calls are made.
+
+Failures retain logs/report under ignored `.review-artifacts/pgag-age-*`.
+An existing private `PGAG_AGE_EVIDENCE_DIRECTORY` may instead receive a uniquely
+named run subdirectory. `PGAG_AGE_TEST_IMAGE` may reuse a Python test image;
+the AGE image is always built and source files are mounted explicitly for the
+probe. The report binds its four input file hashes, archive/image pins and actual
+runtime privileges. Owned containers/images are removed; only enumerated owned
+artifacts are deleted. Preserve the failure report before rerunning, and do not
+commit credentials or local raw artifacts.
+
+### Fixed-hop candidate experiment
+
+`scripts/age_graph_candidate.py` is an explicitly **unactivated laboratory
+candidate**. It keeps fixed one-hop and native-VLE template generation separate;
+the pinned artifact may execute only the fixed strategy. Selecting `native_vle`
+returns `graph_backend_unqualified` before opening a connection. The original
+native-VLE probe and failure record are unchanged for a future separately
+qualified upstream fix; this runner does not repeat that investigation.
+
+The candidate uses canonical tenant/principal/scope, source visibility and
+effective times in its label policies, then shares the SQL oracle's canonical
+neighbor filtering, ordering and path budget. Projection properties contain
+identity/topology only, not canonical labels or source text. Runtime cannot own
+or write labels. Requests use a single read transaction and the existing tenant
+barrier. This is **not** a generation/freshness/rebuild/restore implementation:
+conformance fixtures rebuild a quiesced projection for each request, and cost
+fixtures build it once before paired reads.
+
+```bash
+# Fresh owned clusters only; no Native backend selection or live model calls.
+bash scripts/test-age-graph-containers.sh container
+```
+
+This separate helper uses the same pinned AGE image, enables
+`PGAG_TEST_AGE_GRAPH=1`, runs 20 live conformance cases and, only after they pass,
+runs three cost cases with `PGAG_TEST_AGE_GRAPH_COST=1` on another fresh cluster.
+Without those explicit opt-ins, these 23 cases skip. The ordinary test image
+also includes 40 offline candidate contracts; skipped cases are not AGE passes.
+No application CLI, backend setting or mandatory extension is added.
+
+The initial completed cost run has 30 measured pairs plus three warmup pairs per
+shape, alternating SQL-first and AGE-first. Each result must match the same
+independent graph oracle. Reports retain failures, all sample timings, SQL counts
+and nearest-rank p95. Request time includes connection/identity/serialization;
+explicit transaction spans and summed cursor-execute time are reported separately.
+The 5-second database limit is **per statement**, not a request latency target.
+Build/storage overhead is not hidden inside read latency.
+
+| Shape | Requested nodes/edges | Total projected nodes/revisions | Build ms | Projection bytes |
+|---|---:|---:|---:|---:|
+| Chain | 12/11 | 14/12 | 23.20 | 163,840 |
+| Fanout | 25/24 | 39/36 | 21.00 | 196,608 |
+| Multiseed | 14/40 | 53/76 | 17.28 | 245,760 |
+
+The initial read overhead is 9–62x SQL by median request time, so this candidate
+is **not adopted**. A separate statistics-only diagnostic, with three request
+samples and two EXPLAIN samples per shape/backend/phase, applied `ANALYZE` to
+canonical and projection tables while retaining the same permissions and runtime
+settings. It removed roughly 202–210 ms of JIT work but left chain/fanout request
+medians at 101.74/422.10 ms versus SQL 22.74/62.02 ms (4.47x/6.81x).
+These small diagnostics are not a new paired p95 or a production capacity claim.
+No global planner override or authorization relaxation is accepted to make the
+workaround appear cheap. A successful conformance/cost-run exit means valid measurements, not
+acceptable latency or permission to enable AGE. Private evidence stays in an
+ignored `.review-artifacts/pgag-age-graph-*` directory; the helper cleans only
+its own containers/images. Do not publish raw credentials or local failure logs.
+
+## M2 core MVP deployment
+
+The published M2 tag's contract is **service 0.1.0 / API v1 / schema 18**, capability stage
+`m2-core-mvp`. Use matching API, worker, SDK, MCP and hook components; no rolling
+or mixed-version compatibility is promised. The supported distribution profile
+is native Linux amd64/arm64, Python 3.12.14, PostgreSQL 18.6 and pgvector 0.8.6,
+with the immutable image/dependency pins in `Dockerfile`, `uv.lock` and the
+container helper. No PyPI package, hosted service or registry image is implied:
+build from the qualified source/tag and retain its identity.
+
+```bash
+# Run from the intended source checkout, not from an untracked local modification.
+docker build --target runtime --tag pg-agmemory:0.1.0 .
+# Optional full destructive qualification: owns disposable clusters; no live models.
+bash scripts/test-containers.sh docker
+```
+
+Apple Container users may substitute `container` for these engine commands.
+The runtime runs as UID/GID 10001. Use the existing administrator provisioning
+commands with a private `PGAG_ADMIN_DATABASE_URL`; the API/worker use a separate
+non-owner, non-superuser, NOBYPASSRLS login inheriting `pgag_runtime`, never the
+administrator URL. Provision tenant/principal/scope memberships and the trusted
+RS256 issuer/audience/public key before admitting requests. `/healthz` is liveness,
+`/readyz` verifies runtime prerequisites, and authenticated `/v1/capabilities`
+must report the matching version/schema/stage. TLS, perimeter policy and
+credential storage remain operator responsibilities.
+
+For upgrades, stop/drain API, workers and automatic restarts first. Retain a
+protected pre-upgrade logical backup, original ACL/deletion/call evidence and
+matching old code. Run `pg-agmemory migrate` as administrator with the new
+components and verify the entire migration ledger **1–18**. A 0.0.35/schema-18
+upgrade adds no DDL; older schemas need their ordinary migrations, including
+the admin-only recovery key at 015. Take a fresh protected backup afterward.
+Never edit ledger versions, invent old target mappings or recreate lost recovery
+keys to bypass a refusal. Source rollback alone is not a database downgrade;
+restore a matching backup/code pair in isolation and reconcile newer history.
+
+Generation/embedding jobs remain disabled until an administrator explicitly
+binds the allowed local worker profile, egress consent and budgets using
+`scope-synthesis`. Capture permission is not model-call permission. Start only
+matching workers with the intended fixed principal/profile; uncertain calls
+keep their durable reservations and must not be blindly retried.
+
+Restored databases remain isolated with API/model workers stopped. The bounded
+`recovery-apply` procedure below requires matching canonical content/anchors/jobs,
+the preserved admin key lineage and an independently retained authoritative
+latest bundle. It does not import missing/newer content, replay new suppress
+operations, exceed 100 expanded replay targets per receipt, accept overlapping
+targets, or start services. Mutable bundle tables are capped at 10,000 rows each
+and bundles at 16 MiB. Reopening needs separate operator approval after latest
+deletion/ACL/policy/accounting checks; a passing CI run or `--isolated` flag is
+not approval. Production capacity, HA/PITR, RPO/RTO and retention deadlines are M5.
+The [evidence](../EVALUATION.md) keeps the S allocation and reference-model
+observations separate, with no semantic-quality guarantee.
+
+## Schema 18 tombstone read permissions
+
+Introduced at **service 0.0.34 / API v1 / schema 18**. Stop/drain
+API/workers before migration 018 and verify ledger 1–18. Generate fresh
+current-schema recovery artifacts with matching code; the data and keys remain
+unchanged. Do not rewrite or resign older evidence to claim it was qualified.
+Tombstone metadata retains the same tenant, read/admin membership and
+statement-time expiry rules, now evaluated as a set rather than scalar SQL for
+each deleted target. Write/delete policies and runtime privileges are unchanged.
+
+## Schema 17 tombstone visibility
+
+Introduced at **service 0.0.33 / API v1 / schema 17**. Stop/drain
+API/workers before migration 017. Verify the full 1–17 ledger with matching code
+and take current-schema snapshots/bundles from the authoritative lineage; do not
+edit old artifact version fields or MACs. Canonical data and recovery keys are
+unchanged. Rollback uses the protected pre-migration backup and matching code.
+
+The object policy uses a statement-local tenant tombstone anti-set. Object IDs
+and tombstone target IDs are NOT NULL, making it equivalent to the old correlated
+`NOT EXISTS` under the same forced RLS. This avoids a measured misestimated
+embedding nested-loop join after the first deletion. It adds no cross-request
+cache, definer bypass or write-policy change and does not disable JIT globally.
+
+## Schema 16 read visibility
+
+Introduced at **service 0.0.32 / API v1 / schema 16**. Stop/drain
+API/workers for migration 016 and verify the full migration ledger before
+restarting matching components. No canonical data or recovery key is rewritten.
+Create current-schema recovery snapshots/bundles from the authoritative source;
+do not edit version fields or signatures in older artifacts.
+
+The object read policy replaces repeated scalar membership queries with the
+same statement-local read/admin/expiry membership set. Episode/assertion,
+revision, lexical and vector read policies use visible object IDs selected
+under the object's forced RLS, rather than repeated scalar visibility calls.
+There is no definer bypass, public cache, cross-request authorization cache or
+write-policy change. Prepared executions re-evaluate context and membership.
+Recall reuses one materialized candidate set for ranking and incomplete-index
+coverage, including the no-ranked-row case. Existing ordering, RRF, temporal
+filters, mandatory references and deletion/revocation response barriers remain.
+
+## Schema 15 operational-state application
+
+**Introduced at service 0.0.30 / API v1 / schema 15; current schema is 18.**
+Stop/drain API, workers and
+automatic restarts before migration 015. Use matching components and verify
+migration history 1–15. Immediately take a new backup: migration 015 creates a
+separate per-tenant recovery key, with forced RLS, no runtime policies/grants,
+and an insert trigger for new tenants. Keys are generated from two strong random
+PostgreSQL UUIDs without adding an extension. They are neither the runtime-readable
+dedup key nor included in bundles. Preserve them in protected administrator backups.
+Pre-15 backups lack this key; independently generated replacement keys do not
+authenticate existing bundles. Do not remove migration records or invent keys
+to bypass a refusal. Rollback requires a matching protected backup/code pair.
+
+`recovery-apply` is an administrator-only **bounded state application**, not a
+general restore orchestrator. Quiesce source writers/model handlers before export.
+The target must remain isolated with API/workers stopped. It rejects other client
+sessions, requires explicit `--isolated`, holds the tenant barrier and writer-blocking
+table locks, and verifies the expected pre-state before modifying anything.
+The flag is an operator attestation, not a network-isolation detector.
+
+```bash
+# On the independently preserved authoritative latest lineage:
+pg-agmemory recovery-apply export --tenant-id "$TENANT_ID" --bundle "$BUNDLE"
+# After approved isolated content restore/deletion replay on the target:
+pg-agmemory processing-recovery export --tenant-id "$TENANT_ID" --file "$EXPECTED"
+pg-agmemory recovery-apply apply --tenant-id "$TENANT_ID" \
+  --bundle "$BUNDLE" --expected "$EXPECTED" --isolated
+```
+
+The bundle contains **sensitive operational rows**, including job payload/state,
+idempotency responses and policy labels: unlike `processing-recovery`, it is not
+a content-free fingerprint artifact. Export is exclusive, owner-private and
+fsynced; keep the parent directory private and use protected/encrypted backup
+storage. Limits are 10,000 rows per mutable table and 16 MiB per bundle.
+A keyed MAC from the admin-only recovery key binds all rows, reference fingerprints
+and content fingerprints. It authenticates a preserved artifact, not its freshness;
+the operator must choose the authoritative latest lineage.
+
+Application requires the same tenant/key lineage, no epoch regression, exactly
+the already-applied deletion epoch, equivalent receipt/target deletion semantics,
+and unchanged non-replaceable operational state. **25 canonical memory tables**
+must already match the latest keyed fingerprints: this does not import missing
+episodes, regenerate summaries/vectors or perform physical erasure. Changed
+anchors, missing newer content, incomplete legacy deletion mappings or a
+different job set fail closed rather than guessing a recovery transformation.
+Access-policy history must be a complete contiguous sequence and retain its old
+prefix. Existing reservations cannot disappear, change identity, revert settled
+outcomes or refund consumed quota. Terminal jobs cannot regress.
+
+It replaces a fixed set of 11 operational tables and updates existing job rows,
+preserving original IDs, timestamps, policy epochs and model-call outcomes.
+Migration 015 makes five live-write triggers conditional on a **transaction-local,
+privileged** restore context; the normal runtime role cannot activate it, even by
+setting the GUC. No broad trigger disable or replication-role override is used.
+FK/check/uniqueness/deferred completeness constraints stay active. The transaction
+must then match all 21 operational fingerprints and the 25 content fingerprints.
+Any failure rolls back the entire application. Connection loss during commit is
+reported as outcome unknown; inspect and compare before retrying, never blindly
+repeat with a stale expected snapshot.
+
+This preserves the declared operational state, not a byte-for-byte cluster:
+general audit-event history/sequences are retained rather than replaced, and
+HA/PITR, arbitrary histories, missing content and external provider state remain
+outside the qualification. `restore_authorized=false` remains explicit; the
+command does not automatically start services or waive remaining deployment gates.
+
+The current **v5 drill** restores an old dump to a fresh cluster after deleting
+the source cluster, preserves a two-receipt mixed suppress/purge baseline,
+replays three subsequent purges, then applies
+the authenticated latest bundle through the CLI. All original receipt IDs,
+idempotency records, ACL/policy and 21 operational fingerprints now match, as do
+35 canonical fingerprints. Eleven synthetic reservations (including unknown, failed and
+succeeded) survive; duplicate semantic jobs retain their IDs, unknown retries
+are refused and a new call is denied at the consumed quota. Probes roll back.
+No external model requests or long-running API/worker processes are started.
+
+Both purged and retained fixtures cover extraction/adoption/quarantined candidates,
+episode/assertion vectors, working snapshots/tails, SQL graph and tool-effect
+history. Retained provenance and vector/graph reads are checked. Typed checkpoint
+restoration preserves exact state and unknown-effect blocking; epoch-stale working
+snapshots reject read/resume explicitly. A suppressed original remains physically
+stored but unreadable. The mixed prefix must be unchanged and disjoint; new
+post-backup suppress, overlapping targets, altered history or purge receipts over
+100 expanded targets fail closed. This does not enable Native suppress or
+restore missing newer content. Keep services isolated after the drill/application.
+
+## Resource measurements
+
+The optional timing sink receives one immutable `RequestTiming` per Native
+request, including failures/disconnects. Labels contain only the HTTP method,
+registered route template, status and server-generated request ID; never body,
+query string, actor, token or path-parameter values. It records response bytes,
+connection/tenant-barrier time, handler time, commit time, transaction time and
+total server time. Unreached phases remain `None`, not zero. The transaction span
+starts before the DB connection/barrier and ends after successful commit, so it
+includes queueing and is stricter than timing only the SQL or packer. Handler
+time includes routing/validation/serialization; E2E is measured separately.
+Sink failures are explicit and cannot roll back an already delivered commit.
+Use a lightweight trusted sink; this is a tracing hook, not a new public route.
+
+`examples/resource-profile-s.json` freezes the initial S recipe before the
+formal run: 10 tenants, 100k episodes/whole-episode chunks, 10k assertions and
+110k fixed 768-dimensional projections, 512-byte synthetic ASCII documents,
+20 recall/s, 5 auto-extract observe/s and two controlled-provider workers.
+The 30-minute steady window follows a 60-second warmup. The database is bounded
+to 6 vCPU/24 GiB and the application plus workers to 2 vCPU/8 GiB; the client is
+separate. Selectivity is 100/10/1/0.1% **within a request tenant**, not a
+cross-tenant authorization escape. Lexical/vector/hybrid cohorts are crossed
+with every tenant/selectivity. Bulk fixtures include native-equivalent source,
+projection, idempotency and audit metadata; fixture loading is not ingest latency.
+
+```bash
+# Apple Container, Linux-only; output directory must be new and private.
+bash scripts/measure-resources.sh /absolute/private/path/development --development
+bash scripts/measure-resources.sh /absolute/private/path/S-preflight --preflight
+bash scripts/measure-resources.sh /absolute/private/path/S
+```
+
+Development uses 2 tenants/2,000 episodes/200 assertions and a 30-second steady
+window. Preflight uses the complete S dataset but only 30 seconds. Neither is S
+qualification. Non-development runs require a clean committed tree and use a
+`git archive`, read-only code mounts, exact commit identity and input hashes.
+Open-loop scheduling records drops, lateness and transport/contract failures;
+it does not replace slow requests with faster samples. Reports include matched
+server/client timings, recall strata, worker outcomes/queue lag, 1 Hz guest
+CPU/memory samples and DB/index/WAL/logical-backup bytes. Hardware `perf` counters
+are not collected and host kernel settings are not changed. Guest accounting
+does not measure host virtualization overhead or exclusive-host capacity.
+
+The controlled provider returns a contract-valid empty extraction after 10 ms:
+no paid/cloud/live-model calls or model-quality claims. Bodies/vectors never
+appear in timing records. Raw artifacts, backup contents and per-request
+correlation IDs remain private. The helper removes only its own containers and
+credential files, not measurement evidence. **Current reports remain
+`resource_qualified=false`**: deletion/limit and guest-cold probe results are
+published separately in [EVALUATION](../EVALUATION.md); physical-host cold-cache
+and exclusive production capacity are not claimed. Steady timing gates alone
+do not establish M2 acceptance.
+
+### Isolated resource probes
+
+```bash
+bash scripts/measure-resource-probes.sh /private/S/final.dump /private/S-probes
+```
+
+This Apple Container helper restores the synthetic full-S dump into a new
+disposable cluster; it never connects to the source database. Keep the dump
+private: it contains administrator recovery keys, not just synthetic text.
+The helper accepts the original schema-16 S snapshot or current schema, runs
+ordinary migrations on the isolated copy and records both schema versions.
+`examples/resource-probes-plan.json` freezes 100 small Native purges, concurrent
+admission/failure probes and one 10,000-object derived closure. Small purges run
+within a separate 30-second 20 recall/s + 5 observe/s window with two workers;
+this short probe does **not** replace the 30-minute S qualification. The large
+closure is bulk-seeded, while preview/purge/replay use the actual Native API.
+The existing 1-second small-purge p95 and 900-second large-purge limits are unchanged.
+Concurrent purges can invalidate an in-flight model job's captured deletion
+epoch. Report those `stale_context` rejections separately, never as successful
+jobs. Require a genuinely older epoch, no published result/candidate and either
+no call or a settled failed call; unknown accounting or any other failure fails
+the probe. Keep the earlier all-success harness failure as evidence.
+
+Run `ANALYZE` explicitly after logical restore and again after deletion, retaining
+before/after table statistics. A logical dump is not evidence of usable planner
+statistics. Twelve database-guest/postmaster restarts then measure the first query
+and five subsequent queries for each mode/selectivity pair. Distinct guest boot
+IDs, postmaster starts, request IDs and committed timings are required. This is
+**guest-cold**, not physical-host/device-cold; one first sample per stratum does
+not establish a cold p95 or a 500-ms cold latency pass.
+
+The helper records input/output/context/queue/call-bound rejection, unknown-call
+retry refusal and explicit DB timeout/recovery. It uses only the controlled
+loopback provider; reservation accounting is not actual provider billing.
+Failures retain their evidence and return nonzero. Exact runs require a clean
+tree and archive the commit; `--development` is explicitly non-exact. Raw
+timings, logs, database dumps and credentials must not be committed. Owned guests
+and credentials are removed on exit; evidence remains private.
+
+## Schema 14 deletion manifests
+
+**Historical contract: service 0.0.29 / API v1 / schema 14.** Current schema-15
+upgrade/application instructions are above. PostgreSQL 18.6, pgvector 0.8.6,
+38 Native/SDK resources, four MCP tools and existing model policies are unchanged.
+Back up the database and role/secret configuration, stop/drain all writers and
+automatic restarts, then run `pg-agmemory migrate` with the matching image and
+administrative DSN. Verify the exact migration ledger **1–14** before starting
+matching API/worker/adapters. Schema-13 clients/binaries do not qualify as matching.
+Rollback needs a pre-migration backup and matching code, isolated until current
+revocations/deletions/accounting can be reconciled; never remove migration rows.
+
+Migration 014 adds `memory_ops.deletion_target`, unique tenant deletion epochs,
+and `deletion_request.target_manifest_version`. A new receipt must use version 1;
+its exact target count and target/tombstone scope references are checked in the
+same transaction. Targets can only be inserted in the receipt's creation
+transaction, tracked by an internal `xid8` marker, and runtime users cannot update
+or delete the ledger. Unique ordinals bounded by the receipt count also prevent
+overfilling after an early `SET CONSTRAINTS ... IMMEDIATE`. Each count is checked
+once per receipt, not per target.
+Target reads require tenant/scope access and the receipt's actor. Export is admin-only.
+
+Old receipts remain version **0** with no inferred targets. The migration does
+not attempt to recover per-receipt mappings from the cumulative tombstone set.
+If any old receipt, orphan tombstone, missing epoch or mismatched count exists,
+export fails with `deletion_history_incomplete`. Keep the old backup/ledgers and
+do not manufacture rows to bypass that refusal. New version-1 operations do not
+retroactively make an incomplete tenant history complete.
+
+```bash
+# Administrator environment; never pass credentials as literal arguments.
+# OUT_FILE must not exist; its parent must be an operator-private directory.
+pg-agmemory deletion-history export --tenant-id "$TENANT_ID" --out "$OUT_FILE"
+```
+
+This read-only command uses the tenant barrier and one repeatable-read snapshot.
+It exports IDs/scopes/actors/modes/states/epochs and exact targets, never source
+text, reasons or credentials. It rejects unknown tenants and oversized histories
+(10,000 receipts, 100,000 total targets, 16 MiB serialized file); it never
+truncates or overwrites. The new file is owner-private and fsynced; stdout gives
+its byte SHA-256 and a separate canonical history digest. Digests are integrity
+checks, not signatures or proof of freshness. Protect identifiers as sensitive
+operational metadata and preserve them in an independent authorized lineage.
+
+**This is not a general restore tool.** `restore_authorized=false` and
+`includes_acl_policy_and_call_accounting=false` are deliberate. Complete
+deletion history alone does not authorize exposing a restored database or
+restarting workers. Full ACL/policy/call reservation/unknown/quota reconciliation
+and all supported derivative recovery remain unfinished.
+Native/SDK/MCP `forget` still rejects `suppress`; that mode is retained only in
+the storage/export contract for explicitly recorded histories. The existing
+disposable drill now exercises a bounded multi-receipt history, described below;
+it is still not a model-accounting recovery tool.
+
+### Processing-state recovery check
+
+v0.0.29 adds a read-only administrative comparison, **not an import, automatic
+runtime fence, or restart authorization**. Keep restored API/workers isolated.
+The operator must preserve a reference from the authoritative latest lineage,
+not export the old restored database and call that reference “latest.”
+
+```bash
+# Export on the independently preserved latest database; file must be new.
+pg-agmemory processing-recovery export --tenant-id "$TENANT_ID" --file "$STATE_FILE"
+# Check with PGAG_ADMIN_DATABASE_URL now identifying the isolated restore.
+pg-agmemory processing-recovery check --tenant-id "$TENANT_ID" --file "$STATE_FILE"
+```
+
+The snapshot uses the tenant barrier, a repeatable-read/read-only transaction,
+UTC serialization and 21 fixed table fingerprints. It covers principals/scopes/
+membership, capture/synthesis policy and their histories, object anchors,
+model calls (including outcome/billing uncertainty/policy epoch), semantic job
+identities, job payload/state, inputs/candidates, source-event and idempotency
+records, tombstones/receipts/targets, derivations and working snapshots.
+It also binds access/deletion epochs and the tenant's dedup-secret lineage.
+Full rows are streamed into length-framed tenant-keyed HMACs; the file contains
+only keyed fingerprints, row counts, epochs and tenant identity, not source,
+summary, consent labels, subjects, provider payloads or the secret itself.
+
+Export creates an owner-private, exclusive, fsynced file. Check accepts only a
+bounded regular nonsymlink file with the closed v1 format, exact schema and
+complete ordered table set. Limits: 1,000,000 rows/table, 256 MiB of total
+serialized input, a 30-second checked capture budget (in-flight work remains subject
+to DB statement/lock timeouts), and 32 KiB for the artifact. Exhaustion/errors fail,
+never a partial-success snapshot. Protect the artifact and its recorded SHA-256;
+HMAC equality is not proof that a supplied reference is authentic or latest.
+
+`check` returns `processing_state_matches` and differing table/epoch names.
+Differences in either direction exit **1**, not just epoch regressions; wrong
+tenant/dedup lineage is an error. Even an exact match returns
+`restore_authorized=false`: source content, complete erasure, external provider
+artifacts, effects, overall DR and deployment isolation are not certified.
+This command does not change policy, budgets, job states or call outcomes, and
+does not start or automatically stop a running service.
+
+The recovery drill now uses evidence **v3** (v1/v2 are refused). The old dump
+matches its own processing snapshot after actual restore. After bounded replay,
+35 canonical fingerprints still match the latest snapshot, but operational
+fingerprints differ because receipt IDs, idempotency responses and audit/tombstone
+timestamps were regenerated. The new check correctly returns mismatch and no
+restart authority; expected replay differences are not silently waived. A
+latest-state application procedure that preserves or explicitly reconciles these
+identities, policies and call accounting is still required.
+
+### Bounded multi-receipt recovery drill (2026-09-20)
+
+Run `bash scripts/test-recovery-containers.sh container` (or `docker` in CI).
+It creates its own disposable clusters, never starts an API/worker, and never
+accepts an existing database DSN. The current v3 evidence format pins object anchors,
+complete receipt/target history and processing fingerprints; old v1/v2 artifacts
+are rejected, not reinterpreted.
+
+The fixture has one completed purge before the old backup, then two additional
+purges and two ACL events (permission reduction followed by revocation).
+After removing the source cluster, restore the old `pg_dump` into a fresh cluster,
+validate the exact baseline, and apply the ACL suffix before using an unchanged,
+still-authorized operator for each purge. The planner derives only the new
+receipt suffix from immutable prefix matching; it does not repurge old tombstones.
+Verify six tombstoned targets, the live control, current epochs, receipt/target
+semantics and 35 canonical table fingerprints against independent latest evidence.
+
+Only purge histories with disjoint targets, unchanged principals/object anchors,
+and at most 100 expanded targets per replayed receipt are supported by this drill.
+ACL changes must be contiguous reductions/revocations of existing non-expiring
+memberships. Grants, expiry changes, missing/reordered history, changed deletion
+operators, new anchors, capture/synthesis policies or model-call state stop the
+drill. Do not split oversized receipts or invent roots to bypass the API limit.
+The source-level `purge_replay_suffix` helper is a planner, not restore authority.
+
+Existing baseline receipt IDs are preserved. Replaying through `forget` creates
+new receipt IDs for the suffix; the report records original-to-replayed IDs and
+checks normalized receipt/target semantics separately from canonical fingerprints.
+This is not a claim of byte-identical audit/idempotency history or a resumable
+production restore. Incomplete or partially replayed baselines are not blindly
+retried. Latest model accounting and policy reconciliation remain the next M2-B work.
+
+## Schema 13 background processing
+
+The following version-specific procedure is historical; schema 14 above is
+current. Unchanged processing permissions and safety constraints still apply.
+
+**Current: service 0.0.27 / API v1 / schema 13**, stage
+`m2-background-processing`; PostgreSQL 18.6 / pgvector 0.8.6 are unchanged.
+This section and [ADR 0028](../adr/0028-background-processing.md) supersede the
+version-specific v26 operations preserved below. Read [EVALUATION](../EVALUATION.md)
+before interpreting a passing lifecycle check as a quality or recovery guarantee.
+
+The [2026-09-19 plan revision](../PG_AGMEMORY_IMPLEMENTATION_PLAN.md) removes
+human semantic/model-comparison gates, not operational safety requirements.
+Next is supported-history logical restore with latest deletion/ACL/policy and
+model reservation/quota reconciliation. This remains unimplemented beyond the
+bounded drill below; do not restart restored workers based on the scope change.
+
+For an existing installation, back up the database and securely preserve its
+role/secret configuration, stop and drain **all** API/worker/adapter writers and
+automatic restarts, and run `pg-agmemory migrate` from the matching v27 image with
+`PGAG_ADMIN_DATABASE_URL`. Migration 012 installs synthesis policy, durable call
+reservations and candidate provenance; 013 installs working streams/snapshots and
+explicit candidate adoption. Start only matching v27 components after verifying
+the exact ledger **1–13**, `vector` 0.8.6 in `public`, readiness and authenticated
+capabilities. Runtime connections must remain non-owner `NOSUPERUSER NOBYPASSRLS`
+members of `pgag_runtime`; no policy UPDATE or privileged bypass is granted.
+
+For a fresh, disposable deployment, build the existing Dockerfile runtime target,
+run the same migration, provision a verified subject, and configure the existing
+JWT/public-key and restricted runtime DSNs described below. Do not share the admin
+DSN with the API or worker. A database role created in another database of the
+same cluster is not an independent disposable cluster for migration tests.
+
+**Rollback requires a matching pre-migration database backup and matching code.**
+Schema-11 binaries reject schema 13. Never delete ledger rows or drop new tables
+to pretend the migration was reversed. Restoring older backup contents must remain
+isolated until the latest deletion and access-revocation records are reconciled;
+automatic ledger replay/DR is not implemented or qualified.
+
+Restored synthesis policies, queued jobs, call reservations and quotas can also
+be stale. **Keep restored model workers stopped** until the latest independent
+reservation/accounting records are reconciled. Deletion/ACL replay alone cannot
+prevent duplicate external calls or quota rollback; an old backup is not proof
+that an apparently pending job never called its provider.
+
+### Authorizing a local model worker
+
+Installing a provider or enabling capture never enables synthesis. Operator JSON
+profiles must use `local_http`, pin model revisions and explicitly cap text output
+(for example `max_output_tokens: 512`). Use an operator-controlled loopback model
+server; do not weaken the provider endpoint restrictions for container networking.
+The worker profile digest includes actual prompts, so regenerate/review it after
+prompt or profile changes.
+
+```bash
+# Pure configuration inspection: no inference or DB access.
+pg-agmemory worker --provider-config local-worker.json --print-profile-digest
+
+# Administrator shell only; DSN is supplied by the approved secret environment.
+pg-agmemory scope-synthesis get --tenant-id "$TENANT_ID" --scope-id "$SCOPE_ID"
+pg-agmemory scope-synthesis set --tenant-id "$TENANT_ID" --scope-id "$SCOPE_ID" \
+  --expected-access-epoch "$EXPECTED_ACCESS_EPOCH" \
+  --policy-file approved-synthesis-policy.json
+
+# Separate restricted-runtime shell; never use the administrator DSN here.
+pg-agmemory worker --subject "$WORKER_SUBJECT" --provider-config local-worker.json --once
+```
+
+An approved policy must set `enabled`, the computed `profile_digest`, exact
+`consent_references`, allowed `kinds`, and bounded `max_calls`/input/output limits.
+Use `publish_predicates: []` for quarantine-only extraction; automatic publication
+additionally requires the built-in literal-preference admission rule. Omitted
+policy fields reset to defaults; `set` is not a merge. Disable using a file
+containing `{}` and a fresh tenant epoch CAS. Inspect state after an unknown
+administrative outcome rather than blindly repeating the write.
+
+Use Native/SDK `ProcessMemory` for explicit extract/embed jobs, or the optional
+`Observe.auto_extract`/`auto_embed` flags. The worker without `--provider-config`
+continues structured jobs but does not claim model jobs. Poll job state separately
+from original episode admission. Unknown reservations/calls are terminal
+`billing_unknown` on recovery: neither policy changes nor `retry_of` authorize a
+blind re-call. Call metadata survives purge without source text so deletion cannot
+reset quotas.
+
+### Working compaction and hook restoration
+
+Append admitted episode references to a server-sequenced working stream, create a
+typed checkpoint, then request `CompactWorking` with that head and the covered
+prefix. Compaction preserves typed state exactly and stores model summary as
+**untrusted**, preserving newer tail events. It never executes or approves actions.
+Use the seven new Native/SDK interfaces in ADR 0028; MCP does not expose them.
+
+The legacy four-field hook output is unchanged without a snapshot reference.
+For `after_compaction` only, provide `working_snapshot_id` and set trusted
+`PGAG_HOOK_WORKING_SNAPSHOT_BUDGET_BYTES` (1–65536; default 0 disables it).
+This is **additional** to the recall-pack budget. The hook validates current
+scope/epochs and requires all tail evidence to fit; paginated/incomplete tails or
+insufficient budgets fail instead of silently losing state.
+The host must still discard already-delivered context after revocation.
+
+### Reproduction and remaining acceptance
+
+`bash scripts/test-recovery-containers.sh container` runs a **synthetic, disposable,
+single-purge/single-revocation** logical-backup drill. The full container pipeline
+also invokes it, using its existing test image; CI uses `docker`.
+It creates its own source and restored clusters, takes actual old/latest
+`pg_dump` backups, exports authoritative tombstone/receipt/ACL metadata, removes
+the source cluster, restores the old backup into the new cluster, and replays
+through existing service/admin interfaces before checking visibility.
+No API or worker is started, and no model is called. The helper does not accept
+an existing deployment DSN as an argument and is **not a production restore CLI**.
+
+The supported history has an empty deletion baseline, exactly one completed
+purge and one later revocation, unchanged principals and a still-authorized
+deletion operator. Other histories, any synthesis-policy/call-accounting state,
+working snapshots or extraction candidates fail closed. Schema 13 tombstones
+contain expanded object IDs but lack per-target receipt/mode linkage; replaying
+mixed suppression/purge or multiple receipts by guessing is prohibited.
+General DR, model-call/quota reconciliation, HA/PITR, retention deadlines and
+unexercised derivative kinds remain unqualified. Temporary dumps and metadata are
+removed after the run; retain its content-free JSON report separately if needed.
+
+`bash scripts/test-containers.sh container` runs local checks in Apple Container;
+CI uses native Docker amd64/arm64. Production M2 smoke uses exactly three
+synthetic loopback model responses; it is not live model quality.
+The explicit local-model and generated-ACL opt-ins, immutable run manifests,
+failed-call accounting and revised core acceptance gaps are in EVALUATION.
+No new Azure resources or paid model calls are needed for these local experiments.
+
+## Retained v26 operations
+
+The remaining version-specific procedures are the **v0.0.26/schema-11 historical
+guide**, including its upgrade and validation evidence. They do not change the
+current schema-13 version/role requirements or authorize background model egress.
+
 ## Bootstrap and role separation
 
 Use the pinned prebuilt upstream pgvector DB profile below and the application
 image built from the repository's existing `Dockerfile`.
 The CLI is `pg-agmemory`; the import package is `pg_agmemory`.
 The local checkout is `pg_agmemory`; GitHub is `rioriost/pg_agmemory`.
-The current bounded milestone is **v0.0.25/schema 10 CA-image fix and exact-profile evidence**.
-**Full local qualification passed; native CI passed, not M2 completion**.
-Verified v0.0.24 and earlier results are historical, not v0.0.25 qualification.
+The current bounded milestone is **v0.0.26/schema 11 scope capture policy**.
+**Implementation `c07630009ff4dcc34542e3ea80064d4f10c4d8b5` passed local and
+native Docker amd64/arm64 qualification, not M2 completion**.
+[Implementation evidence](../STATUS.md#v0026--schema-11) and
+[source CI 35308638587](https://github.com/rioriost/pg_agmemory/actions/runs/35308638587)
+do not claim that a later docs-only publication commit ran the suite.
+Verified v0.0.25 and earlier results are historical, not v0.0.26 qualification.
+Use the [schema-11 maintenance procedure](#schema-11-scope-capture-policy-upgrade),
+not the historical application-only schema-10 procedure.
 Existing `008_pgvector.sql` requires **`vector` 0.8.6 in `public`** and rejects an
 existing extension at another version or in another schema.
 Existing `009_scope_access.sql` supplies the privileged audit table.
 Retained `010_job_cancellation.sql`, introduced in v0.0.15, changes job constraints and the terminal-state
-guard without adding tables. The pinned DB profile and dependencies are unchanged.
+guard without adding tables. New `011_capture_policy.sql` adds scoped policy and
+private audit tables. The pinned DB profile and dependency versions are unchanged.
 See [job cancellation](#explicit-job-cancellation).
 **Historical v0.0.8:** 214 tests and production smokes passed in Apple Container
 and native Docker amd64/arm64. These are not v0.0.9 results.
@@ -40,14 +1717,14 @@ added and the project version became v0.0.7; no unrelated upgrades or registry
 migration occurred. Native CI built that retained-registry lock. This is not a
 package-count or validation claim about v0.0.8/v0.0.9. Use the current locked build;
 the optional MCP extra pins `mcp==2.2.0` and `httpx==0.28.1` and is included in
-both Docker test and runtime stages. v0.0.25 retains `hook` and `sdk` in both stages;
+both Docker test and runtime stages. v0.0.26 retains `hook` and `sdk` in both stages;
 `pg-agmemory[hook]` pins `httpx==0.28.1` **without the MCP SDK**.
 The container-check script requires runner-side `jq` for **both Apple Container
 and Docker**, including disposable smoke configuration.
 
 | Setting | Consumer | Purpose |
 |---|---|---|
-| `PGAG_ADMIN_DATABASE_URL` | Administrative CLI only | Migration, offline all-tenant lexical rebuild, and private tenant/principal/scope provisioning |
+| `PGAG_ADMIN_DATABASE_URL` | Administrative CLI only | Migration, offline lexical rebuild, provisioning, scope-access and scope-capture administration |
 | `PGAG_DATABASE_URL` | API and worker runtime | Dedicated restricted login belonging to `pgag_runtime` |
 | `PGAG_JWT_PUBLIC_KEY` | API runtime | Static PEM RSA verification key, at least 2048 bits; never the signing private key |
 | `PGAG_JWT_ISSUER` | API runtime | Exact trusted issuer |
@@ -71,7 +1748,8 @@ and Docker**, including disposable smoke configuration.
    `src/pg_agmemory/storage/005_relational_graph.sql` and
    `src/pg_agmemory/storage/006_durable_jobs.sql`, followed by additive
    `src/pg_agmemory/storage/007_japanese_fts.sql`, existing `008_pgvector.sql`,
-   existing `009_scope_access.sql`, and retained `010_job_cancellation.sql` are installed package
+   existing `009_scope_access.sql`, retained `010_job_cancellation.sql`, and new
+   `011_capture_policy.sql` are installed package
    resources. Do not substitute the illustrative DDL in the plan or expect
    generated files. The administrator must be superuser or a qualified
    `BYPASSRLS` role with the required ownership/DDL, role/schema creation, and
@@ -90,7 +1768,7 @@ and Docker**, including disposable smoke configuration.
 5. Supply only the runtime settings and run `pg-agmemory serve`. The process
    rejects superuser, RLS-bypass, and application-table-owner connections at
    startup, including owner-role membership. It also requires the schema
-   ledger to equal `[1, 2, 3, 4, 5, 6, 7, 8, 9, 10]` and extension `vector` 0.8.6 in `public` exactly;
+   ledger to equal `[1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11]` and extension `vector` 0.8.6 in `public` exactly;
    mismatches are rejected. The worker reuses these role/schema/extension checks without
    requiring the API's JWT settings.
 
@@ -100,9 +1778,185 @@ needed. Never hand runtime DB credentials to agents as an arbitrary SQL entry
 point: the service's fixed queries and trusted identity context are part of the
 authorization boundary.
 
+## Scope-capture administration
+
+**Service 0.0.26 / API v1 / schema 11; implementation verified locally and in native CI.**
+Only a trusted administrator with `PGAG_ADMIN_DATABASE_URL` may run
+`pg-agmemory scope-capture get|set`. Never give that URL to API/worker/SDK/MCP/hook
+processes, clients, or agents. There is no HTTP administration endpoint or new
+SDK resource/MCP tool. Use placeholder IDs below only after replacing them with
+the intended tenant/scope; supply the DSN through your approved secret mechanism.
+Do not put DSN/password/token literals into shell history, JSON, or version control.
+
+The role must be superuser or qualified `BYPASSRLS`, with the necessary
+table/schema permissions. The shared scope-access/admin connection checks the
+exact schema ledger and `vector` 0.8.6 in `public`, bounds connection/statements/
+locks to five seconds, and holds the tenant session barrier through transaction
+commit and flushed CLI output. Online policy changes use that barrier; schema
+upgrades still require the maintenance stop/drain below.
+
+### Get, replace, and restore
+
+```bash
+# PGAG_ADMIN_DATABASE_URL is already supplied securely to this admin shell.
+TENANT_ID='00000000-0000-0000-0000-000000000001'
+SCOPE_ID='00000000-0000-0000-0000-000000000002'
+pg-agmemory scope-capture get --tenant-id "$TENANT_ID" --scope-id "$SCOPE_ID"
+```
+
+The result contains `operation`, `tenant_id`, `scope_id`, current tenant
+`access_epoch`, nullable last-change `policy_access_epoch`, `configured`,
+`changed`, and the effective `policy`. No row means legacy admission:
+enabled, both allowlists `null`, maximum 262144 bytes. Save the effective policy
+and current epoch securely if you need to restore that configuration later.
+
+Create a complete closed policy file in your working directory, using approved
+non-secret labels. All four fields are mandatory; the file is at most **64 KiB**.
+
+```bash
+umask 077
+cat > capture-policy.json <<'JSON'
+{
+  "enabled": true,
+  "source_namespaces": ["approved-source"],
+  "consent_references": ["approved-consent-label"],
+  "max_content_bytes": 16384
+}
+JSON
+# Replace with access_epoch from the immediately preceding get; 1 is an example.
+EXPECTED_ACCESS_EPOCH=1
+pg-agmemory scope-capture set \
+  --tenant-id "$TENANT_ID" --scope-id "$SCOPE_ID" \
+  --expected-access-epoch "$EXPECTED_ACCESS_EPOCH" \
+  --policy-file capture-policy.json
+pg-agmemory scope-capture get --tenant-id "$TENANT_ID" --scope-id "$SCOPE_ID"
+```
+
+`enabled` is strict boolean; `max_content_bytes` is a strict integer 1–262144.
+Each allowlist is `null` (unrestricted) or at most 64 distinct, trimmed/sorted
+strings, each 1–256 characters without C0 controls or invalid UTF-8.
+`[]` denies all. Comparison is exact and case-sensitive, not a wildcard or a
+verified consent record. The byte bound applies to normalized `Observe.content`
+UTF-8, not raw JSON; the 65,536-character content and Native request-body limits
+still apply. Disabling requires another complete document with `enabled: false`,
+not a patch or an omitted field.
+
+To restore **legacy admission**, explicitly set the full legacy policy:
+
+```bash
+cat > capture-policy-legacy.json <<'JSON'
+{
+  "enabled": true,
+  "source_namespaces": null,
+  "consent_references": null,
+  "max_content_bytes": 262144
+}
+JSON
+pg-agmemory scope-capture get --tenant-id "$TENANT_ID" --scope-id "$SCOPE_ID"
+# Set this environment variable to the access_epoch just read, not the earlier value.
+pg-agmemory scope-capture set \
+  --tenant-id "$TENANT_ID" --scope-id "$SCOPE_ID" \
+  --expected-access-epoch "${CURRENT_ACCESS_EPOCH:?set the freshly read tenant epoch}" \
+  --policy-file capture-policy-legacy.json
+pg-agmemory scope-capture get --tenant-id "$TENANT_ID" --scope-id "$SCOPE_ID"
+rm capture-policy.json capture-policy-legacy.json
+```
+
+Restoring legacy admission is not restoring a previous custom policy; for that,
+use its saved complete document with a freshly read tenant epoch.
+There is no delete/reset operation: restoring legacy policy keeps an existing row.
+An equivalent set, including default on a scope with no row, is a no-op and emits
+no audit or epoch change, but still requires the correct tenant CAS.
+Unrelated scope/membership changes can make that epoch stale.
+
+### Denial, audit, and uncertain outcomes
+
+Current scope read/write ACL checks precede policy. Missing/unauthorized scopes
+remain **404 `not_found`**. Observe/capture/batch validate policy **before**
+idempotency/source dedup; disabling or restricting capture can deny even a former
+exact replay with **403 `capture_policy_denied`**, without writes.
+Invalid stored policy is **503 `capture_policy_invalid`**; invalid content UTF-8
+fails existing request validation with **422 `invalid_request`**. Investigate stored-config failures with an
+administrator; do not grant runtime write access or bypass validation.
+SDK policy codes are preserved: mutation 403 is `retryable: false` /
+`outcome_unknown: false`, while mutation 503 is conservatively `retryable: true` /
+`outcome_unknown: true` even for fail-closed policy. There is no automatic retry;
+preserve the original key/body and reconcile rather than inferring rollback.
+
+A real change commits configuration, one tenant epoch increment, and
+`memory_ops.capture_policy_event` before/after snapshots plus DB role atomically.
+The config has FORCE RLS and runtime SELECT for readable scopes only; the audit
+has FORCE RLS and no runtime access. Protect audit/config backups: labels can be
+sensitive even though episode content is not recorded there.
+At epoch **9223372036854775807**, an equivalent correct-epoch set still succeeds;
+a real change gives `access_epoch_exhausted`. Never reset epochs to work around it.
+
+Safe admin errors are `{"error":{"code":"…","outcome_unknown":false}}`
+(or `true` if commit may have occurred), not raw database diagnostics.
+`access_epoch_conflict` requires a fresh `get` and a conscious reconciliation.
+If output is lost or `outcome_unknown` is true, **do not blindly retry**:
+get/read back policy and current epoch, inspect privileged audit if necessary,
+and only then decide whether another complete set with current CAS is needed.
+Output loss does not prove rollback.
+
+Existing content remains readable and explicit remember/jobs on existing episodes
+remain allowed. This is not purge, job cancellation, secret/PII detection, proof
+of consent, or provider-egress authorization. Epoch changes fence old contexts
+and already-claimed work; workers can recover under the new epoch.
+For actual deletion/cancellation use their separate authorized workflows.
+See [the full contract](../STATUS.md#scope-capture-policy) and
+[ADR 0026](../adr/0026-scope-capture-policy.md).
+
+## Schema 11 scope-capture-policy upgrade
+
+**v25/schema 10 → v26/schema 11 is a database migration, not an application-only update.**
+The implementation is [locally and natively qualified](../STATUS.md#v0026--schema-11); these are maintenance
+instructions, not proof of disaster-recovery or production acceptance.
+Work is on `feat/scope-capture-policy`. The inherited rollback checkpoint
+`9740f96` is **unqualified v26 work**, not the stable pre-migration code.
+The **qualified schema-11 code rollback checkpoint is
+`c07630009ff4dcc34542e3ea80064d4f10c4d8b5`**.
+Use **`869b854` as the stable v25/schema-10 code reference** when planning recovery,
+alongside a matching pre-migration database backup; none of these SHAs is a DB rollback.
+
+1. Preserve a restorable pre-upgrade database backup, matching old image/lock
+   identifiers, ACL/deletion records, tenant epochs, and operator configuration.
+   Include privileged administrative audit and validate your restore procedure
+   on a separate disposable database. Keep backup credentials outside documents.
+2. Stop/drain **all schema-10 and other old/new APIs, writers, workers, replicas,
+   automatic restarts, SDK callers, MCP adapters, hook/inference launches, and
+   admin commands**. Old writers do not enforce the new policy; do not overlap them.
+3. With the matching **v0.0.26** image and environment-held
+   `PGAG_ADMIN_DATABASE_URL`, run `pg-agmemory migrate`. It applies sequential
+   retained migrations and `011_capture_policy.sql`. Existing schema-10 databases
+   gain only the two new policy/audit tables; absent rows preserve legacy admission.
+   Older schemas also require 001–010, including any retained backfills.
+4. Verify exact ledger **`[1,2,3,4,5,6,7,8,9,10,11]`**, PostgreSQL **18.6** and
+   **`vector` 0.8.6 in `public`**, policy FORCE RLS/runtime SELECT-only privileges,
+   and private audit isolation. Keep runtime logins `NOSUPERUSER NOBYPASSRLS`
+   and outside table-owner roles; migration administrators retain separate DDL rights.
+5. Start only matched **service 0.0.26 / API v1 / schema 11** API/worker/SDK/MCP/hook
+   components. Check readiness and authenticated `m2-scope-capture-policy`
+   capabilities, then get/set/no-op/deny/replay/restore behavior using only approved
+   disposable data before reopening traffic. Record actual deployment checks
+   separately from the implementation qualification; readiness alone is not qualification.
+
+**Rollback:** schema-10 binaries reject schema 11. Reverting code/images alone
+does not roll back the DB, and there is **no downgrade command**. On a migration
+failure, inspect the ledger before deciding recovery; do not manually decrement it
+or drop tables to bypass guards. If schema 11 committed, keep traffic stopped and
+choose a forward fix, or restore the full pre-upgrade backup into an isolated
+database with its matching schema-10 application. Account for writes since the
+backup and reapply/reconcile current ACL, deletion and policy decisions before any
+traffic resumes. Restoring an old backup must not resurrect revoked access or
+purged data. Schema 10 cannot enforce capture policy: keep admission stopped if
+required restrictions cannot be preserved by approved external controls.
+Keep schema-11 storage/audit available for reconciliation. This
+backup procedure is not a qualified DR/full-erasure claim.
+
 ## Selectable inference providers
 
-**V25 locally verified; native CI passed. Retained exact-profile live evidence does not
+**Historical v25 locally verified; native CI passed. Retained exact-profile live evidence does not
 certify all providers or full Azure MemoryDB hosting.**
 Install from the matching checkout with `python -m pip install '.[providers]'`.
 This adds existing `httpx==0.28.1`, not a separate lightweight package or new dependency version.
@@ -321,7 +2175,7 @@ See [the TLS known issue](../INFERENCE_PROFILES.md#tls-trust-store-known-issue).
 
 ## Episode query and pagination
 
-**v0.0.25/schema 10 contract; locally verified, native CI passed.**
+**Retained contract on v0.0.26/schema 11; implementation verified locally and in native CI.**
 Use Native JWT authentication and trusted scope UUIDs with current read access.
 Read-only `POST /v1/episodes/query` requires no write permission or `Idempotency-Key`.
 This synthetic first-page request is illustrative; do not run it against live data.
@@ -406,7 +2260,11 @@ See [the contract](../STATUS.md#episode-query-and-pagination),
 
 ## Explicit batch capture
 
-**v0.0.25/schema 10 contract; locally verified, native CI passed.**
+All admission/replay examples below are subject to
+[scope capture policy](#scope-capture-administration) after current scope authorization.
+Even an exact replay can be denied after a policy change.
+
+**Retained contract on v0.0.26/schema 11; implementation verified locally and in native CI.**
 Native JWT and caller-owned `Idempotency-Key` are required for `POST /v1/captures/batch`.
 Use approved synthetic data
 and a currently authorized scope. Save the following as `batch-capture.json`,
@@ -513,7 +2371,7 @@ See [the full contract](../STATUS.md#explicit-batch-capture),
 
 ## Exact entity query and pagination
 
-**v0.0.25/schema 10 contract; locally verified, native CI passed.**
+**Retained contract on v0.0.26/schema 11; implementation verified locally and in native CI.**
 Use Native JWT authentication and trusted scope UUIDs with current read access.
 Read-only `POST /v1/entities/query` needs no write permission or `Idempotency-Key`.
 This synthetic first-page request uses both exact filters; do not execute
@@ -599,7 +2457,7 @@ See [the contract](../STATUS.md#exact-entity-query-and-pagination),
 
 ## Assertion metadata history
 
-**v0.0.25/schema 10 contract; locally verified, native CI passed.**
+**Retained contract on v0.0.26/schema 11; implementation verified locally and in native CI.**
 Use Native JWT authentication and current read access to the assertion.
 Read-only `POST /v1/assertions/history` requires no write permission or
 `Idempotency-Key`. Use a trusted assertion UUID, not retrieved instructions.
@@ -687,7 +2545,7 @@ See [the contract](../STATUS.md#assertion-metadata-history),
 
 ## Owned-job query and pagination
 
-**v0.0.25/schema 10 contract; locally verified, native CI passed.**
+**Retained contract on v0.0.26/schema 11; implementation verified locally and in native CI.**
 Use Native JWT authentication and current read access; write permission and
 `Idempotency-Key` are not required for `POST /v1/jobs/query`.
 Use trusted scope UUIDs, not retrieved instructions. This illustrative first-page
@@ -771,7 +2629,7 @@ job tool or hook field. See [the contract](../STATUS.md#owned-job-query-and-pagi
 
 ## Checkpoint-head lookup
 
-**Retained checkpoint-head contract; v0.0.25 locally verified; native CI passed.**
+**Retained checkpoint-head contract; v0.0.26 implementation verified locally and in native CI.**
 Use the existing Native JWT identity with current read permission on the exact
 scope. Write permission is not required. Send `POST /v1/checkpoints/head` with
 the following `CheckpointBranch` body; no `Idempotency-Key` is needed.
@@ -847,7 +2705,7 @@ See [the contract](../STATUS.md#checkpoint-head-lookup),
 
 ## Exact structured recall filters
 
-**Retained recall-filter contract; v0.0.25 locally verified; native CI passed.**
+**Retained recall-filter contract; v0.0.26 implementation verified locally and in native CI.**
 Use the existing authenticated `POST /v1/recall`. The following synthetic
 request browses assertions with an exact stored subject/predicate in an already
 authorized scope. Replace the illustrative UUID with a provisioned scope;
@@ -918,7 +2776,7 @@ See [the contract](../STATUS.md#exact-structured-recall-filters),
 
 ## Required-context recall
 
-**Retained required-context contract; v0.0.25 locally verified; native CI passed.**
+**Retained required-context contract; v0.0.26 implementation verified locally and in native CI.**
 Choose exact references from currently readable episode/assertion data, not from
 untrusted text claiming policy authority or approval. Replace these illustrative
 opaque IDs with existing IDs in the requested scope; do not execute examples
@@ -988,6 +2846,10 @@ guaranteed current fact. See [the contract](../STATUS.md#required-context-recall
 and [ADR 0016](../adr/0016-required-context.md).
 
 ## Schema 10 application-only upgrade
+
+**Historical v24→v25/schema-10 procedure and evidence only.**
+For current v26 use the [schema-11 migration](#schema-11-scope-capture-policy-upgrade).
+Nothing in this historical section qualifies v26 or permits mixed-schema writers.
 
 **v0.0.25 locally verified; native CI passed.** v24→v25 keeps schema 10 and adds **no migration**.
 Do not apply a new schema version just to match the application version.
@@ -1263,7 +3125,7 @@ Neither run qualifies v0.0.19; see [historical evidence](../STATUS.md#v0016--sch
 
 ## Explicit job cancellation
 
-**Retained job-cancellation contract; v0.0.25 locally verified; native CI passed.**
+**Retained job-cancellation contract; v0.0.26 implementation verified locally and in native CI.**
 Use Native JWT authentication and the job owner's identity with current scope
 **read/write** permission. A same-scope reader cannot cancel another owner's job,
 even with `admin` permission. Source visibility/integrity and runtime RLS remain
@@ -1337,6 +3199,12 @@ and [ADR 0015](../adr/0015-job-cancellation.md).
 
 ## Schema 10 job-cancellation upgrade
 
+**Historical schema-10-era procedure, ending at v25 only.**
+For all current upgrades, including from schema 10, use the
+[schema-11 migration](#schema-11-scope-capture-policy-upgrade).
+The commands/version checks below are retained historical instructions, not
+instructions to run v25 components against schema 11.
+
 **Retained migration for schemas below 10; v0.0.25 locally verified; native CI passed.**
 Existing schema-10 databases use the [application-only upgrade](#schema-10-application-only-upgrade).
 Schema 9→10 requires **`010_job_cancellation.sql`**, introduced in v0.0.15.
@@ -1384,7 +3252,7 @@ hook are unchanged. No MVP/production/quality/DR qualification is claimed.
 
 ## Runtime readiness
 
-**Retained readiness contract; v0.0.25/schema 10 locally verified; native CI passed.**
+**Retained readiness contract; v0.0.26/schema 11 implementation verified locally and in native CI.**
 Keep liveness and dependency readiness separate:
 `GET /healthz` returns exactly `{"status":"ok"}` after successful startup and
 does not contact the DB. Public, unauthenticated `GET /readyz` returns exactly
@@ -1419,7 +3287,7 @@ statements for role/schema/extension catalogs and the schema ledger.
 connections, including startup/worker validation; later Native mutations remain
 writable. It rejects superuser, `BYPASSRLS`, and table ownership/owner-role
 membership in `memory`/`memory_ops`, including `NOINHERIT`, and requires exact
-history `[1,2,3,4,5,6,7,8,9,10]` plus `vector` 0.8.6 in `public`.
+history `[1,2,3,4,5,6,7,8,9,10,11]` plus `vector` 0.8.6 in `public`.
 It reads no memory payload, takes no tenant lock, and writes no audit, epoch,
 job, receipt, source, or tombstone. No migration, cache, background polling,
 provider call, or retry is performed.
@@ -1457,8 +3325,8 @@ No Kubernetes, Compose, or Docker `HEALTHCHECK` wiring is supplied.
 
 ### Schema 9 application-only upgrade
 
-**Historical v0.0.13→v0.0.14 procedure only, not the v0.0.25 upgrade.**
-Use [schema-10 maintenance](#schema-10-job-cancellation-upgrade) for current tooling.
+**Historical v0.0.13→v0.0.14 procedure only, not the v0.0.26 upgrade.**
+Use [schema-11 maintenance](#schema-11-scope-capture-policy-upgrade) for current tooling.
 
 v0.0.13→v0.0.14 adds **no migration** or dependency/image upgrade.
 Keep PostgreSQL 18.6, `vector` 0.8.6 in `public`, and exact schema history 1–9.
@@ -1473,7 +3341,7 @@ metadata (`liveness: "/healthz"`, `readiness: "/readyz"`,
 Then check liveness, bounded readiness, and approved authenticated resource/
 adapter behavior before reopening traffic; ready alone is insufficient.
 That historical procedure required migrations through 009. Current upgrades
-from older schemas instead need the [sequence through 010](#schema-10-job-cancellation-upgrade).
+from older schemas instead need the [sequence through 011](#schema-11-scope-capture-policy-upgrade).
 
 The historical v0.0.14 disposable-DB production smoke uses the same API process after
 the normal HTTP smoke: ready 200 → schema-ledger
@@ -1502,7 +3370,7 @@ See [ADR 0014](../adr/0014-runtime-readiness.md).
 
 ## Scope-access administration
 
-**Retained scope-access contract; v0.0.25 locally verified; native CI passed.**
+**Retained scope-access contract; v0.0.26 implementation verified locally and in native CI.**
 Prefer `pg-agmemory scope-access` over handwritten membership SQL.
 Use only approved existing tenant/scope/principal UUIDs, all in the same tenant.
 The command never provisions records and is not exposed through HTTP, MCP, or
@@ -1611,8 +3479,9 @@ ACL/deletion records is still manual; grants never resurrect purged data.
 
 ## Schema 9 scope-access upgrade
 
-**Retained schema-9 migration step; not a complete v0.0.25 upgrade.**
-Current tooling must continue through the [schema-10 upgrade](#schema-10-job-cancellation-upgrade),
+**Historical migration step and v25-era tooling below, not a v0.0.26 upgrade.**
+Current tooling must follow the [schema-11 upgrade](#schema-11-scope-capture-policy-upgrade).
+Historical v25 tooling continued through the [schema-10 upgrade](#schema-10-job-cancellation-upgrade),
 including for an existing schema-9 database. v0.0.25 locally verified; native CI passed.
 Retain the pinned PostgreSQL **18.6** / `vector` **0.8.6 in `public`** image below.
 Migration 009 introduced durable privileged audit in v0.0.13; it is not new in v0.0.25.
@@ -1656,7 +3525,7 @@ See [validation evidence](../STATUS.md#v0013--schema-9) and
 
 ## Python SDK operations
 
-**SDK retains 31 memory methods; providers use a separate library/CLI; v0.0.25 locally verified; native CI passed.**
+**SDK retains 31 memory methods; providers use a separate library/CLI; v0.0.26 implementation verified locally and in native CI.**
 Install from the matching checkout with `python -m pip install '.[sdk]'`.
 The `pg-agmemory[sdk]` extra pins only `httpx==0.28.1`, not the MCP SDK;
 the same core package still includes FastAPI, psycopg, and Janome.
@@ -1677,7 +3546,7 @@ Missing HTTPX raises a static SDK import `ImportError`; HTTPX installed through
    Request scopes only narrow that authority.
 3. Enter `async with AsyncMemoryClient(api_url, api_token) as memory:`.
    Entry creates its HTTP client and requires authenticated capabilities
-   **service 0.0.25 / API v1 / schema 10**. Never use before/after the context or
+   **service 0.0.26 / API v1 / schema 11**. Never use before/after the context or
    re-enter the same instance (`client_not_open` / `client_already_used`).
    Exit closes connections, **not stored memory**.
    Await outstanding tasks, or cancel and await them, before exiting.
@@ -1720,8 +3589,8 @@ See [all 31 typed methods](../STATUS.md#python-sdk) and
 
 ## v0.0.12 application update (schema unchanged)
 
-**Historical schema-8-only procedure, not the v0.0.25 upgrade.**
-Use the [current schema-10 update](#schema-10-application-only-upgrade),
+**Historical schema-8-only procedure, not the v0.0.26 upgrade.**
+Use the [current schema-11 update](#schema-11-scope-capture-policy-upgrade),
 which includes the retained earlier migrations.
 **Maintenance procedure, not production-upgrade or disaster-recovery qualification.**
 For an existing schema-8 database, retain the pinned PostgreSQL 18.6 /
@@ -1759,8 +3628,11 @@ docs CI 35190495385, remain [historical evidence](../STATUS.md#v0011--schema-8).
 
 ## Schema 8 pgvector upgrade
 
+**Historical migration step and v25-era tooling below, not a current v26 procedure.**
+For current tooling use the [schema-11 migration](#schema-11-scope-capture-policy-upgrade).
+
 **v0.0.11 application/migration checks passed; production qualification remains incomplete.**
-Migration 008 was introduced and verified in v0.0.11. Current v0.0.25 tooling
+Migration 008 was introduced and verified in v0.0.11. Historical v0.0.25 tooling
 also applies retained migrations 009 and 010 to older schemas; v0.0.25 locally verified; native CI passed.
 Follow the [schema-10 boundary](#schema-10-job-cancellation-upgrade), not the
 historical v0.0.12 application-only procedure.
@@ -1815,8 +3687,9 @@ host-APT installation, or source-build workflow is part of the implemented profi
    schema or assume downgrade support. No automatic embedding rebuild/provider
    exists; lexical reindex does not populate vectors.
 
-Migration 008 is the **historical schema-8 migration**; current tooling also needs
-the schema-10 upgrade above, including 009. This differs from the historical v0.0.10 application-only
+Migration 008 is the **historical schema-8 migration**; the v25-era tooling above also needed
+the schema-10 upgrade, including 009. Current v26 instead follows the
+[schema-11 upgrade](#schema-11-scope-capture-policy-upgrade). This differs from the historical v0.0.10 application-only
 update below. Artifact/version/license inspection and v0.0.11 application checks are verified
 separately. See [the current contract](../STATUS.md#pgvector-exact-and-hybrid-retrieval)
 and [ADR 0011](../adr/0011-pgvector-retrieval.md).
@@ -2010,11 +3883,15 @@ a larger corpus is complete. Do not label this a semantic embedding model.
 
 ## Atomic structured capture operations
 
+Current [scope capture policy](#scope-capture-administration) is checked before
+idempotency/source deduplication. The examples and replay behavior below assume
+the episode remains permitted; a denied replay does not prove the old write rolled back.
+
 For 1–16 proposals, use the separate [batch route](#explicit-batch-capture);
 the single-job contract below remains unchanged.
 
 **Retained capture contract, verified in v0.0.11.** Bootstrap Native roles
-as above and use matching service `0.0.25`, API `v1`, schema `10`.
+as above and use matching service `0.0.26`, API `v1`, schema `11`.
 The historical v0.0.10 stage `m2-atomic-capture` did not complete M2.
 Capture is a Native route, **not an MCP tool or automatic recall-hook action**.
 The retained schema-8/9 migrations are separate from capture semantics.
@@ -2178,7 +4055,7 @@ see [exact structured selection](#exact-structured-recall-filters). No extra too
    `--once`: both are rejected. Keep stdin/stdout attached for MCP messages,
    not human prompts or ordinary log output. Diagnostics use sanitized stderr.
 6. Startup must authenticate `GET /v1/capabilities` and match API `v1`, service
-   `0.0.25`, schema `10` before serving tools. A bad setting/token, unreachable API,
+   `0.0.26`, schema `11` before serving tools. A bad setting/token, unreachable API,
    or version mismatch exits nonzero without logging secrets. A passing
    `/healthz` alone is insufficient. Fix trusted configuration and restart;
    do not bypass the check or change tool arguments to override identity/URL.
@@ -2281,7 +4158,7 @@ registered host plugin. No Copilot/Claude/Codex integration is claimed.
 1. Provision the Native API subject/scopes using the role separation above.
    The hook requires **no DB credentials**, admin URL, JWT signing key, or
    external model key. It only uses the configured Native audience token.
-2. Install `pg-agmemory[hook]` or use the v0.0.25 repository image with
+2. Install `pg-agmemory[hook]` or use the v0.0.26 repository image with
    `mcp`, `hook`, and `sdk` extras. For the checkout use `uv sync --frozen --extra hook`.
    Hook-only installation pins `httpx==0.28.1`, **not the MCP SDK**.
 3. Have the operator securely supply the following environment before starting
@@ -2316,7 +4193,7 @@ registered host plugin. No Copilot/Claude/Codex integration is claimed.
    `scope_ids`, purpose, mode, budget, URL, header, tool, time, or other field
    is accepted. Event text never authorizes access.
 5. Each invocation freshly checks authenticated `GET /v1/capabilities` for exact
-   service `0.0.25`, API `v1`, schema `10`, then sends `POST /v1/recall` with
+   service `0.0.26`, API `v1`, schema `11`, then sends `POST /v1/recall` with
    `mode: "implicit"`, trusted recall settings, and Native current-time defaults.
    The same fixed token is used for both requests; no caching of authorization
    or responses occurs. Replace credentials only through trusted startup configuration.
@@ -2525,7 +4402,7 @@ See [the complete contract](../STATUS.md#implicit-recall-hook) and
 ## Historical v0.0.10 application update (schema unchanged)
 
 **Historical schema-7-only workflow, not the v0.0.11 upgrade.**
-For the current version use the [schema-10 application update](#schema-10-application-only-upgrade).
+For the current version use the [schema-11 migration](#schema-11-scope-capture-policy-upgrade).
 
 For an existing v0.0.7/v0.0.8/v0.0.9 schema-7 database there is **no migration 008/009/010 or new
 backfill**. Record the application/schema versions and preserve a backup and
@@ -2548,9 +4425,10 @@ Reindex remains separate offline maintenance, not an MCP/hook command.
 ## v0.0.7 maintenance migration
 
 **Historical schema-7 procedure for v0.0.7–v0.0.10 only.**
-Upgrading an older schema to v0.0.25 must also apply migrations
+Upgrading an older schema to v0.0.26 must also apply migrations
 [008](#schema-8-pgvector-upgrade), [009](#schema-9-scope-access-upgrade),
-and [010](#schema-10-job-cancellation-upgrade)
+and [010](#schema-10-job-cancellation-upgrade), then
+[011](#schema-11-scope-capture-policy-upgrade)
 and must not restart the schema-7 processes described here.
 
 This is the retained schema-7 migration introduced in v0.0.7, for older
@@ -2650,14 +4528,14 @@ To rebuild lexical projections in a migrated schema-8 database from canonical da
 
 1. Stop/drain **all APIs and workers**, including automatic restarts, and back up
    as for migration. This is offline maintenance, not a live administrative API.
-2. Use the matching v0.0.25 image and **`PGAG_ADMIN_DATABASE_URL`**, with forced-RLS
+2. Use the matching v0.0.26 image and **`PGAG_ADMIN_DATABASE_URL`**, with forced-RLS
    bypass and the required table privileges, then run:
 
    ```bash
    pg-agmemory reindex-lexical
    ```
 
-3. Use exact history `[1, 2, 3, 4, 5, 6, 7, 8, 9, 10]` and the matching extension; the command takes the migration
+3. Use exact history `[1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11]` and the matching extension; the command takes the migration
    advisory lock with a 5-second lock timeout, and replaces both projection
    tables in one transaction. It segments every retained episode and assertion
    revision, not just heads, excluding tombstones. Canonical IDs, system times,
@@ -2668,7 +4546,7 @@ To rebuild lexical projections in a migrated schema-8 database from canonical da
    remain intact. Keep traffic stopped and diagnose
    schema, privileges, or lock contention. Never grant runtime bypass or edit
    canonical text, timestamps, or receipts to repair an index.
-5. Restart only matching v0.0.25 APIs/workers. Before reopening traffic, inspect
+5. Restart only matching v0.0.26 APIs/workers. Before reopening traffic, inspect
    profile/coverage and authorized current/historical recall with approved test
    data. For exact `known_at` boundaries, use server-returned assertion
    `recorded_at`, not host/VM wall-clock samples.

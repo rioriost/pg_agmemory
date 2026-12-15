@@ -458,6 +458,36 @@ def test_native_error_catalog_preserves_only_safe_codes(monkeypatch, code):
     asyncio.run(scenario())
 
 
+@pytest.mark.parametrize(
+    ("code", "status", "retryable", "unknown"),
+    [
+        ("capture_policy_denied", 403, False, False),
+        ("capture_policy_invalid", 503, True, True),
+    ],
+)
+def test_capture_policy_errors_preserve_native_uncertainty(
+    monkeypatch, code, status, retryable, unknown
+):
+    _, calls = mock_client(
+        monkeypatch,
+        lambda _: response(
+            status,
+            {"code": code, "request_id": str(uuid4()), "retryable": retryable},
+        ),
+    )
+
+    async def scenario():
+        async with AsyncMemoryClient("https://memory.test", "fixed.identity.signature") as client:
+            with pytest.raises(MemoryClientError) as failure:
+                await client.observe(observation(), idempotency_key="policy")
+            error = failure.value.error
+            assert error.code == code and error.native_status == status
+            assert error.retryable is retryable and error.outcome_unknown is unknown
+        assert len(calls) == 2
+
+    asyncio.run(scenario())
+
+
 def test_read_failure_and_cancellation_close_without_claiming_mutation(monkeypatch):
     started = asyncio.Event()
 
@@ -559,6 +589,13 @@ def test_sdk_route_surface_covers_native_resources(env):
         "/v1/jobs/{job_id}",
         "/v1/jobs/{job_id}/retry",
         "/v1/jobs/{job_id}/cancel",
+        "/v1/jobs/{job_id}/candidates",
+        "/v1/jobs/{job_id}/candidates/{ordinal}/adopt",
+        "/v1/processing",
+        "/v1/working/events",
+        "/v1/working/events/query",
+        "/v1/working/compact",
+        "/v1/working/snapshots/{checkpoint_id}",
         "/v1/checkpoints",
         "/v1/checkpoints/head",
         "/v1/checkpoints/{checkpoint_id}",
@@ -573,7 +610,7 @@ def test_sdk_route_surface_covers_native_resources(env):
         for name, value in inspect.getmembers(AsyncMemoryClient, inspect.iscoroutinefunction)
         if not name.startswith("_")
     }
-    assert len(methods) == len(expected) == 31
+    assert len(methods) == len(expected) == 38
 
 
 @pytest.mark.parametrize("outcome", ["missing", "invalidated", "wrong_status", "bad_shape", "lost"])

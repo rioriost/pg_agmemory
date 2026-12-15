@@ -3,7 +3,7 @@ set -Eeuo pipefail
 
 usage() {
     echo "Usage: $0 [container|docker]"
-    echo "Build and run lint, types, PostgreSQL tests, and admin/SDK/vector/capture/API/worker/MCP/hook smokes."
+    echo "Build and run lint, types, PostgreSQL tests, and production API/worker/MCP/hook/M2 smokes."
     echo "Defaults to Apple Container; all Python checks run inside Linux containers."
 }
 
@@ -157,8 +157,8 @@ assert os.geteuid() != 0, "Production image must not run as root"
 assert os.environ.get("SSL_CERT_FILE") == "/etc/ssl/certs/ca-certificates.crt"
 assert ssl.create_default_context().cert_store_stats()["x509_ca"] > 0
 print("Production system CA smoke passed", file=sys.stderr)
-for package in ("pytest", "ruff", "mypy"):
-    assert importlib.util.find_spec(package) is None, f"Development dependency in runtime: {package}"
+for package in ("pytest", "ruff", "mypy", "langgraph", "langchain_core", "langsmith"):
+    assert importlib.util.find_spec(package) is None, f"Non-runtime dependency present: {package}"
 assert segment("\u6771\u4eac\u90fd").split() == ["\u6771\u4eac", "\u90fd"]
 print("Production Japanese tokenizer smoke passed", file=sys.stderr)
 key = rsa.generate_private_key(public_exponent=65537, key_size=2048)
@@ -983,6 +983,89 @@ finally:
 print("Production selectable inference smoke passed: synthetic HTTP, CLI, explicit vector publication, purge")
 ' "$scope_id"
 
+"$engine" exec -i \
+    -e "PGAG_ADMIN_DATABASE_URL=postgresql://postgres:${password}@${smoke_host}:5432/pgag_test" \
+    -e "PGAG_SDK_API_TOKEN=$mcp_token" \
+    "$api_name" python - "$provisioned" "${run_id}-worker" \
+    < scripts/smoke-background-processing.py
+
+"$engine" exec \
+    -e "PGAG_ADMIN_DATABASE_URL=postgresql://postgres:${password}@${smoke_host}:5432/pgag_test" \
+    -e "PGAG_SDK_API_TOKEN=$mcp_token" "$api_name" python -c '
+import asyncio
+import json
+import os
+import subprocess
+import sys
+import tempfile
+from datetime import UTC, datetime
+from pathlib import Path
+from uuid import UUID
+from pg_agmemory.models import Capture, CaptureBatch, CapturedMemory, Forget, Observe, Recall
+from pg_agmemory.sdk import AsyncMemoryClient, MemoryClientError
+
+identity = json.loads(sys.argv[1])
+flags = ["--tenant-id", identity["tenant_id"], "--scope-id", identity["scope_id"]]
+with tempfile.TemporaryDirectory() as directory:
+    policy_file = Path(directory) / "capture-policy.json"
+    def admin(operation, *, epoch=None, policy=None):
+        command = ["pg-agmemory", "scope-capture", operation, *flags]
+        if policy is not None:
+            policy_file.write_text(json.dumps(policy))
+            command += ["--expected-access-epoch", str(epoch), "--policy-file", str(policy_file)]
+        result = subprocess.run(command, capture_output=True, text=True, timeout=15, check=True)
+        assert not result.stderr
+        return json.loads(result.stdout)
+    async def smoke():
+        scope = UUID(identity["scope_id"])
+        before = admin("get")
+        assert not before["configured"] and before["policy"]["enabled"]
+        policy = {"enabled": True, "source_namespaces": ["policy-smoke"],
+                  "consent_references": ["synthetic-smoke"], "max_content_bytes": 32}
+        allowed = admin("set", epoch=before["access_epoch"], policy=policy)
+        assert allowed["changed"] and allowed["configured"]
+        async with AsyncMemoryClient(
+            "http://127.0.0.1:8000", os.environ["PGAG_SDK_API_TOKEN"],
+        ) as sdk:
+            episode = Observe(scope_id=scope, source_namespace="policy-smoke",
+                source_event_id="observe", occurred_at=datetime(2026, 9, 1, tzinfo=UTC),
+                content="Synthetic Gold", consent_reference="synthetic-smoke")
+            memory = CapturedMemory(subject="Policy", predicate="tier", value="Gold",
+                                    evidence_quote="Gold", explicit_intent=True)
+            requests = [
+                (sdk.observe, episode),
+                (sdk.capture, Capture(episode=episode.model_copy(
+                    update={"source_event_id": "capture"}), memory=memory)),
+                (sdk.capture_batch, CaptureBatch(episode=episode.model_copy(
+                    update={"source_event_id": "batch"}), memories=[memory])),
+            ]
+            saved = []
+            for index, (method, body) in enumerate(requests):
+                saved.append(await method(body, idempotency_key="capture-policy-" + str(index)))
+            disabled = admin("set", epoch=allowed["access_epoch"],
+                             policy=policy | {"enabled": False})
+            for index, (method, body) in enumerate(requests):
+                for suffix in ("", "-new-key"):
+                    try:
+                        await method(body, idempotency_key="capture-policy-" + str(index) + suffix)
+                    except MemoryClientError as exc:
+                        assert exc.error.code == "capture_policy_denied"
+                        assert not exc.error.outcome_unknown
+                    else:
+                        raise AssertionError("Disabled policy admitted capture or replay")
+            assert len((await sdk.recall(Recall(scope_ids=[scope], purpose="smoke"))).items) == 3
+            restored = admin("set", epoch=disabled["access_epoch"], policy=before["policy"])
+            assert restored["changed"]
+            for index, (method, body) in enumerate(requests):
+                assert await method(body, idempotency_key="capture-policy-" + str(index)) == saved[index]
+            purged = await sdk.forget(Forget(memory_ids=[row.memory_id for row in saved],
+                                            reason="synthetic-smoke"),
+                                      idempotency_key="capture-policy-purge")
+            assert purged.object_count == 5
+    asyncio.run(smoke())
+print("Production capture policy smoke passed: admin CAS, all capture paths, replay denial, restore, purge")
+' "$provisioned"
+
 "$engine" exec \
     -e "PGAG_ADMIN_DATABASE_URL=postgresql://postgres:${password}@${smoke_host}:5432/pgag_test" \
     -e "PGAG_SDK_API_TOKEN=$mcp_token" "$api_name" python -c '
@@ -1036,4 +1119,88 @@ asyncio.run(smoke())
 print("Production scope access smoke passed: inspect, read-only CAS, replay denial, revoke")
 ' "$provisioned"
 
-echo "Container tests and production admin/SDK/vector/capture/API/worker/MCP/hook smoke passed ($engine)."
+"$engine" exec \
+    -e "PGAG_ADMIN_DATABASE_URL=postgresql://postgres:${password}@${smoke_host}:5432/pgag_test" \
+    "$api_name" python -c '
+import hashlib
+import json
+import subprocess
+import sys
+from pathlib import Path
+from tempfile import TemporaryDirectory
+from pg_agmemory.deletion_history import DeletionHistory
+
+identity = json.loads(sys.argv[1])
+with TemporaryDirectory(prefix="pgag-deletion-export-") as directory:
+    path = Path(directory) / "deletions.json"
+    args = ["pg-agmemory", "deletion-history", "export", "--tenant-id", identity["tenant_id"],
+            "--out", str(path)]
+    completed = subprocess.run(args, capture_output=True, text=True, timeout=15)
+    assert completed.returncode == 0 and completed.stderr == ""
+    result = json.loads(completed.stdout)
+    payload = path.read_bytes()
+    history = DeletionHistory.model_validate_json(payload)
+    assert history.records and not history.restore_authorized
+    assert not history.includes_acl_policy_and_call_accounting
+    assert result["sha256"] == hashlib.sha256(payload).hexdigest()
+    assert result["history_digest"] == history.digest()
+    assert path.stat().st_mode & 0o777 == 0o600
+    repeated = subprocess.run(args, capture_output=True, text=True, timeout=15)
+    assert repeated.returncode == 1 and path.read_bytes() == payload
+    assert json.loads(repeated.stdout)["error"]["code"] == "deletion_history_output_failed"
+print("Production deletion history smoke passed: admin CLI, complete manifests, private export, no overwrite")
+' "$provisioned"
+
+"$engine" exec \
+    -e "PGAG_ADMIN_DATABASE_URL=postgresql://postgres:${password}@${smoke_host}:5432/pgag_test" \
+    "$api_name" python -c '
+import json
+import subprocess
+import sys
+from pathlib import Path
+from tempfile import TemporaryDirectory
+from pg_agmemory.processing_recovery import ProcessingRecoverySnapshot
+from pg_agmemory.recovery_apply import RecoveryBundle
+
+identity = json.loads(sys.argv[1])
+with TemporaryDirectory(prefix="pgag-processing-recovery-") as directory:
+    path = Path(directory) / "state.json"
+    flags = ["--tenant-id", identity["tenant_id"], "--file", str(path)]
+    for operation in ("export", "check"):
+        result = subprocess.run(["pg-agmemory", "processing-recovery", operation] + flags,
+                                capture_output=True, text=True, timeout=30)
+        assert result.returncode == 0 and result.stderr == ""
+        body = json.loads(result.stdout)
+        assert body["restore_authorized"] is False
+        if operation == "check":
+            assert body["processing_state_matches"] and body["differences"] == []
+    assert path.stat().st_mode & 0o777 == 0o600
+    expected = ProcessingRecoverySnapshot.model_validate_json(path.read_bytes())
+    assert len(expected.tables) == 26
+    generation_tables = {
+        "memory_ops.graph_generation", "memory_ops.graph_generation_state",
+        "memory_ops.age_projection",
+    }
+    assert generation_tables <= {table.table for table in expected.tables}
+    bundle_path = Path(directory) / "bundle.json"
+    exported = subprocess.run(["pg-agmemory", "recovery-apply", "export",
+        "--tenant-id", identity["tenant_id"], "--bundle", str(bundle_path)],
+        capture_output=True, text=True, timeout=30)
+    assert exported.returncode == 0 and exported.stderr == ""
+    assert json.loads(exported.stdout)["contains_operational_rows"] is True
+    assert bundle_path.stat().st_mode & 0o777 == 0o600
+    bundle = RecoveryBundle.model_validate_json(bundle_path.read_bytes())
+    assert bundle.reference == expected
+    assert generation_tables <= {table.table for table in bundle.content}
+    assert not generation_tables.intersection(bundle.rows)
+print("Production processing recovery smoke passed: private snapshot, exact state check, no restart authority")
+' "$provisioned"
+
+"$engine" exec -i -w /tmp \
+    -e "PGAG_ADMIN_DATABASE_URL=postgresql://postgres:${password}@${smoke_host}:5432/pgag_test" \
+    "$api_name" python - < scripts/smoke-graph-artifact.py
+
+echo "Running isolated logical-backup recovery drill..."
+PGAG_RECOVERY_TEST_IMAGE="$test_image" bash scripts/test-recovery-containers.sh "$engine"
+
+echo "Container tests and production admin/SDK/vector/capture/API/worker/MCP/hook/recovery smoke passed ($engine)."

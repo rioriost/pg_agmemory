@@ -140,6 +140,10 @@ def database():
     url = os.environ.get("PGAG_TEST_DATABASE_URL")
     if not url:
         pytest.skip("PGAG_TEST_DATABASE_URL must identify a disposable PostgreSQL database")
+    with psycopg.connect(url) as admin:
+        age_before = admin.execute(
+            "SELECT oid,extversion,extnamespace FROM pg_extension WHERE extname='age'"
+        ).fetchone()
     legacy = seed_legacy_database(url)
     role = "pgag_test_" + uuid4().hex
     password = secrets.token_urlsafe(32)
@@ -294,10 +298,253 @@ def database():
             ).fetchone()[0]
             == 0
         )
-    migrate(url)
+    with pytest.MonkeyPatch.context() as patch:
+        patch.setattr(database_module, "MIGRATIONS", database_module.MIGRATIONS[:10])
+        migrate(url)
+    with pytest.raises(RuntimeError, match="schema version mismatch"):
+        asyncio.run(validate_runtime(runtime_url))
+    with pytest.MonkeyPatch.context() as patch:
+
+        def fail_capture_policy_ledger(self, query, params=None, **kwargs):
+            if (
+                query == "INSERT INTO public.pgag_schema_migration(version) VALUES (%s)"
+                and params == (11,)
+            ):
+                raise RuntimeError("simulated schema 11 ledger failure")
+            return execute(self, query, params, **kwargs)
+
+        patch.setattr(psycopg.Connection, "execute", fail_capture_policy_ledger)
+        with pytest.raises(RuntimeError, match="schema 11 ledger failure"):
+            migrate(url)
+    with psycopg.connect(url) as admin:
+        assert admin.execute(
+            "SELECT to_regclass('memory.scope_capture_policy'),"
+            "to_regclass('memory_ops.capture_policy_event')"
+        ).fetchone() == (None, None)
+        assert (
+            admin.execute("SELECT max(version) FROM public.pgag_schema_migration").fetchone()[0]
+            == 10
+        )
+    with pytest.MonkeyPatch.context() as patch:
+        patch.setattr(database_module, "MIGRATIONS", database_module.MIGRATIONS[:11])
+        migrate(url)
+    for version, table in (
+        (12, "memory.scope_synthesis_policy"),
+        (13, "memory.working_event"),
+        (14, "memory_ops.deletion_target"),
+    ):
+        if version == 14:
+            with psycopg.connect(url) as admin:
+                for record in legacy:
+                    record["legacy_deletion_id"] = uuid4()
+                    admin.execute(
+                        """INSERT INTO memory_ops.deletion_request
+                           (tenant_id,id,principal_id,mode,state,object_count,deletion_epoch)
+                           VALUES (%s,%s,%s,'suppress','blocked_for_reads',1,2)""",
+                        (record["tenant"], record["legacy_deletion_id"], record["principal"]),
+                    )
+                    admin.execute(
+                        "UPDATE memory.tenant SET deletion_epoch=2 WHERE id=%s",
+                        (record["tenant"],),
+                    )
+        with pytest.MonkeyPatch.context() as patch:
+            def fail_processing_ledger(self, query, params=None, _version=version, **kwargs):
+                if (
+                    query == "INSERT INTO public.pgag_schema_migration(version) VALUES (%s)"
+                    and params == (_version,)
+                ):
+                    raise RuntimeError("simulated processing migration failure")
+                return execute(self, query, params, **kwargs)
+
+            patch.setattr(psycopg.Connection, "execute", fail_processing_ledger)
+            with pytest.raises(RuntimeError, match="simulated processing migration failure"):
+                migrate(url)
+        with psycopg.connect(url) as admin:
+            assert admin.execute("SELECT to_regclass(%s)", (table,)).fetchone()[0] is None
+            if version == 14:
+                assert admin.execute(
+                    """SELECT count(*) FROM pg_attribute
+                       WHERE attrelid='memory_ops.deletion_request'::regclass
+                       AND attname='target_manifest_version' AND NOT attisdropped"""
+                ).fetchone()[0] == 0
+            if version == 13:
+                assert admin.execute(
+                    """SELECT count(*) FROM pg_attribute
+                       WHERE attrelid='memory_ops.extraction_candidate'::regclass
+                       AND attname='adopted_assertion_id' AND NOT attisdropped"""
+                ).fetchone()[0] == 0
+        with pytest.MonkeyPatch.context() as patch:
+            patch.setattr(database_module, "MIGRATIONS", database_module.MIGRATIONS[:version])
+            migrate(url)
+    with pytest.MonkeyPatch.context() as patch:
+        def fail_restore_ledger(self, query, params=None, **kwargs):
+            if query == "INSERT INTO public.pgag_schema_migration(version) VALUES (%s)" \
+                    and params == (15,):
+                raise RuntimeError("simulated restore migration failure")
+            return execute(self, query, params, **kwargs)
+        patch.setattr(psycopg.Connection, "execute", fail_restore_ledger)
+        with pytest.raises(RuntimeError, match="simulated restore migration failure"):
+            migrate(url)
+    with psycopg.connect(url) as admin:
+        assert admin.execute(
+            "SELECT to_regprocedure('memory.recovery_apply_authorized()')"
+        ).fetchone()[0] is None
+        assert admin.execute("SELECT to_regclass('memory_ops.recovery_key')").fetchone()[0] is None
+        assert admin.execute(
+            "SELECT max(version) FROM public.pgag_schema_migration"
+        ).fetchone()[0] == 14
+    with pytest.MonkeyPatch.context() as patch:
+        patch.setattr(database_module, "MIGRATIONS", database_module.MIGRATIONS[:15])
+        migrate(url)
+    with pytest.MonkeyPatch.context() as patch:
+        def fail_visibility_ledger(self, query, params=None, **kwargs):
+            if query == "INSERT INTO public.pgag_schema_migration(version) VALUES (%s)" \
+                    and params == (16,):
+                raise RuntimeError("simulated visibility migration failure")
+            return execute(self, query, params, **kwargs)
+        patch.setattr(psycopg.Connection, "execute", fail_visibility_ledger)
+        with pytest.raises(RuntimeError, match="simulated visibility migration failure"):
+            migrate(url)
+    with psycopg.connect(url) as admin:
+        assert admin.execute(
+            "SELECT max(version) FROM public.pgag_schema_migration"
+        ).fetchone()[0] == 15
+        expression = admin.execute(
+            """SELECT pg_get_expr(polqual,polrelid) FROM pg_policy
+               WHERE polrelid='memory.object'::regclass AND polname='object_read'"""
+        ).fetchone()[0]
+        assert "memory.permitted" in expression
+    with pytest.MonkeyPatch.context() as patch:
+        patch.setattr(database_module, "MIGRATIONS", database_module.MIGRATIONS[:16])
+        migrate(url)
+    with psycopg.connect(url) as admin:
+        expression = admin.execute(
+            """SELECT pg_get_expr(polqual,polrelid) FROM pg_policy
+               WHERE polrelid='memory.object'::regclass AND polname='object_read'"""
+        ).fetchone()[0]
+    with pytest.MonkeyPatch.context() as patch:
+        def fail_tombstone_set_ledger(self, query, params=None, **kwargs):
+            if query == "INSERT INTO public.pgag_schema_migration(version) VALUES (%s)" \
+                    and params == (17,):
+                raise RuntimeError("simulated tombstone set migration failure")
+            return execute(self, query, params, **kwargs)
+        patch.setattr(psycopg.Connection, "execute", fail_tombstone_set_ledger)
+        with pytest.raises(RuntimeError, match="simulated tombstone set migration failure"):
+            migrate(url)
+    with psycopg.connect(url) as admin:
+        assert admin.execute(
+            "SELECT max(version) FROM public.pgag_schema_migration"
+        ).fetchone()[0] == 16
+        assert admin.execute(
+            """SELECT pg_get_expr(polqual,polrelid) FROM pg_policy
+               WHERE polrelid='memory.object'::regclass AND polname='object_read'"""
+        ).fetchone()[0] == expression
+    with pytest.MonkeyPatch.context() as patch:
+        patch.setattr(database_module, "MIGRATIONS", database_module.MIGRATIONS[:17])
+        migrate(url)
+    with pytest.MonkeyPatch.context() as patch:
+        def fail_tombstone_read_ledger(self, query, params=None, **kwargs):
+            if query == "INSERT INTO public.pgag_schema_migration(version) VALUES (%s)" \
+                    and params == (18,):
+                raise RuntimeError("simulated tombstone read migration failure")
+            return execute(self, query, params, **kwargs)
+        patch.setattr(psycopg.Connection, "execute", fail_tombstone_read_ledger)
+        with pytest.raises(RuntimeError, match="simulated tombstone read migration failure"):
+            migrate(url)
+    with psycopg.connect(url) as admin:
+        assert admin.execute(
+            "SELECT max(version) FROM public.pgag_schema_migration"
+        ).fetchone()[0] == 17
+        assert "memory.permitted" in admin.execute(
+            """SELECT pg_get_expr(polqual,polrelid) FROM pg_policy
+               WHERE polrelid='memory_ops.object_tombstone'::regclass
+                 AND polname='tombstone_read'"""
+        ).fetchone()[0]
+    with pytest.MonkeyPatch.context() as patch:
+        patch.setattr(database_module, "MIGRATIONS", database_module.MIGRATIONS[:18])
+        migrate(url)
+    with pytest.raises(RuntimeError, match="schema version mismatch"):
+        asyncio.run(validate_runtime(runtime_url))
+    with pytest.MonkeyPatch.context() as patch:
+        def fail_graph_generation_ledger(self, query, params=None, **kwargs):
+            if query == "INSERT INTO public.pgag_schema_migration(version) VALUES (%s)" \
+                    and params == (19,):
+                raise RuntimeError("simulated graph generation migration failure")
+            return execute(self, query, params, **kwargs)
+        patch.setattr(psycopg.Connection, "execute", fail_graph_generation_ledger)
+        with pytest.raises(RuntimeError, match="simulated graph generation migration failure"):
+            migrate(url)
+    with psycopg.connect(url) as admin:
+        assert admin.execute(
+            "SELECT max(version) FROM public.pgag_schema_migration"
+        ).fetchone()[0] == 18
+        assert admin.execute(
+            "SELECT to_regclass('memory_ops.graph_generation'),"
+            "to_regclass('memory_ops.graph_generation_state'),"
+            "to_regprocedure('memory_ops.guard_graph_generation()'),"
+            "to_regprocedure('memory_ops.guard_graph_generation_state()'),"
+            "to_regprocedure('memory_ops.check_graph_generation_state()')"
+        ).fetchone() == (None, None, None, None, None)
+    with pytest.MonkeyPatch.context() as patch:
+        patch.setattr(database_module, "MIGRATIONS", database_module.MIGRATIONS[:19])
+        migrate(url)
+    with pytest.raises(RuntimeError, match="schema version mismatch"):
+        asyncio.run(validate_runtime(runtime_url))
+    with pytest.MonkeyPatch.context() as patch:
+        def fail_age_projection_ledger(self, query, params=None, **kwargs):
+            if query == "INSERT INTO public.pgag_schema_migration(version) VALUES (%s)" \
+                    and params == (20,):
+                raise RuntimeError("simulated AGE projection migration failure")
+            return execute(self, query, params, **kwargs)
+        patch.setattr(psycopg.Connection, "execute", fail_age_projection_ledger)
+        with pytest.raises(RuntimeError, match="simulated AGE projection migration failure"):
+            migrate(url)
+    with psycopg.connect(url) as admin:
+        assert admin.execute(
+            "SELECT max(version) FROM public.pgag_schema_migration"
+        ).fetchone()[0] == 19
+        assert admin.execute(
+            "SELECT to_regclass('memory_ops.age_projection'),"
+            "to_regprocedure('memory_ops.guard_age_projection()')"
+        ).fetchone() == (None, None)
+        assert admin.execute(
+            "SELECT oid,extversion,extnamespace FROM pg_extension WHERE extname='age'"
+        ).fetchone() == age_before
+    with pytest.MonkeyPatch.context() as patch:
+        patch.setattr(database_module, "MIGRATIONS", database_module.MIGRATIONS[:20])
+        migrate(url)
+    with pytest.raises(RuntimeError, match="schema version mismatch"):
+        asyncio.run(validate_runtime(runtime_url))
+    with psycopg.connect(url) as admin:
+        previous_guard = admin.execute(
+            "SELECT pg_get_functiondef('memory_ops.guard_age_projection()'::regprocedure)"
+        ).fetchone()[0]
+    with pytest.MonkeyPatch.context() as patch:
+        def fail_source_access_ledger(self, query, params=None, **kwargs):
+            if query == "INSERT INTO public.pgag_schema_migration(version) VALUES (%s)" \
+                    and params == (21,):
+                raise RuntimeError("simulated source access migration failure")
+            return execute(self, query, params, **kwargs)
+        patch.setattr(psycopg.Connection, "execute", fail_source_access_ledger)
+        with pytest.raises(RuntimeError, match="simulated source access migration failure"):
+            migrate(url)
+    with psycopg.connect(url) as admin:
+        assert admin.execute(
+            "SELECT max(version) FROM public.pgag_schema_migration"
+        ).fetchone()[0] == 20
+        assert admin.execute(
+            "SELECT to_regclass('memory_ops.source_access_state'),"
+            "to_regclass('memory_ops.source_access_event')"
+        ).fetchone() == (None, None)
+        assert admin.execute(
+            "SELECT pg_get_functiondef('memory_ops.guard_age_projection()'::regprocedure)"
+        ).fetchone()[0] == previous_guard
     migrate(url)
     asyncio.run(validate_runtime(runtime_url))
     with psycopg.connect(url) as admin:
+        assert admin.execute(
+            "SELECT oid,extversion,extnamespace FROM pg_extension WHERE extname='age'"
+        ).fetchone() == age_before
         assert admin.execute(
             "SELECT state,attempt,payload FROM memory_ops.job WHERE id=%s",
             (legacy[0]["job"]["result"]["job_id"],),

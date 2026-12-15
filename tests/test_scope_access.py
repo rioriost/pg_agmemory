@@ -211,7 +211,7 @@ def test_permission_order_admin_and_expiry_are_explicit(env):
 @pytest.mark.integration
 def test_expired_membership_is_not_a_purge_or_an_epoch_transition(env):
     source = env.observe().json()["memory_id"]
-    expiry = datetime.now(UTC) + timedelta(seconds=0.5)
+    expiry = execute(env).evaluated_at + timedelta(seconds=0.5)
     changed = execute(env, "set", expected_access_epoch=1, permissions=("read",), expires_at=expiry)
     assert changed.effective_permissions == ["read"]
     time.sleep(0.6)
@@ -618,5 +618,5 @@ def test_schema9_migration_preserves_existing_memberships(env, database):
             "WHERE oid='memory_ops.scope_access_event'::regclass"
         ).fetchone() == (True, True)
     caps = env.client.get("/v1/capabilities", headers=env.headers()).json()
-    assert caps["schema_version"] == 10 and caps["stage"] == "m2-selectable-inference"
+    assert caps["schema_version"] == 21 and caps["stage"] == "m4-integration-pilot"
     assert caps["scope_access_administration"]["transport"] == "admin-cli"

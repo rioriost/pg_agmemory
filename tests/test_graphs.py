@@ -6,6 +6,7 @@ from uuid import uuid4
 
 import psycopg
 import pytest
+from psycopg import sql
 
 from pg_agmemory.database import connect
 from pg_agmemory.graphs import SqlGraph
@@ -668,9 +669,15 @@ def test_hidden_intermediate_nodes_cannot_bridge_visible_endpoints(env, hide_sou
     # Simulate an incomplete out-of-protocol administrative deletion to exercise read guards.
     with psycopg.connect(env.admin_url) as conn:
         conn.execute(
+            "ALTER TABLE memory_ops.object_tombstone DISABLE TRIGGER tombstone_manifest_complete"
+        )
+        conn.execute(
             """INSERT INTO memory_ops.object_tombstone(tenant_id,object_id,scope_id)
                VALUES (%s,%s,%s)""",
             (env.tenants[0], hidden, env.scopes[0]),
+        )
+        conn.execute(
+            "ALTER TABLE memory_ops.object_tombstone ENABLE TRIGGER tombstone_manifest_complete"
         )
     result = expand(env, a)
     assert result["paths"] == [] and result["edges"] == []
@@ -786,8 +793,9 @@ def test_exact_graph_path_seed_and_entity_evidence_limits(env, monkeypatch, plan
 
         async def record_execute(query, params=None, **kwargs):
             nonlocal statement, parameters
-            if isinstance(query, str) and query.startswith("WITH adjacent"):
-                statement, parameters = query, params
+            rendered = query.as_string() if isinstance(query, sql.Composable) else query
+            if isinstance(rendered, str) and rendered.startswith("WITH adjacent"):
+                statement, parameters = rendered, params
             return await execute(query, params, **kwargs)
 
         with monkeypatch.context() as patch:
@@ -1100,7 +1108,7 @@ def test_schema_five_preserves_v4_effect_history_keys_and_replay(env, database):
     assert detail.json()["action_fingerprint"] == legacy["fingerprint"]
     assert [event["status"] for event in detail.json()["history"]] == ["planned", "dispatched"]
     capabilities = env.client.get("/v1/capabilities", headers=env.headers()).json()
-    assert capabilities["schema_version"] == 10 and capabilities["graph_backend"] == "sql"
+    assert capabilities["schema_version"] == 21 and capabilities["graph_backend"] == "sql"
     assert capabilities["limits"]["graph_paths"] == 100
     schema = env.client.get("/openapi.json").json()
     for path, verb, status in [

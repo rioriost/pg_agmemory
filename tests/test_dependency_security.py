@@ -1,6 +1,8 @@
 """Transitive TLS root-store and W3C TraceContext security regressions, without a database."""
 
 import asyncio
+import importlib.metadata
+import importlib.util
 import ssl
 import time
 
@@ -108,3 +110,17 @@ def test_mcp_server_handles_hostile_trace_metadata_without_crashing():
                 assert called.structured_content["error"]["code"] == "invalid_request"
 
     asyncio.run(exercise())
+
+
+def test_langgraph_extra_uses_patched_sdk_without_orjson():
+    pytest.importorskip("langgraph_sdk")
+    sdk_version = tuple(
+        int(part) for part in importlib.metadata.version("langgraph-sdk").split(".")[:3]
+    )
+    langsmith_version = tuple(
+        int(part) for part in importlib.metadata.version("langsmith").split(".")[:3]
+    )
+    assert sdk_version >= (0, 4, 6)
+    assert langsmith_version >= (0, 16, 12)
+    assert importlib.util.find_spec("orjson") is None
+    assert importlib.util.find_spec("meteorjson") is not None

@@ -7,7 +7,9 @@ from typing import Any
 from uuid import UUID, uuid4
 
 from psycopg.types.json import Jsonb
+from pydantic import ValidationError
 
+from pg_agmemory.capture_policy import POLICY_COLUMNS, stored_policy
 from pg_agmemory.database import Connection, connect
 from pg_agmemory.lexical import JAPANESE_PROFILE, segment
 from pg_agmemory.models import (
@@ -17,6 +19,7 @@ from pg_agmemory.models import (
     Explain,
     Forget,
     Identity,
+    InferredMemory,
     MemoryItem,
     MemoryReference,
     Observe,
@@ -155,6 +158,8 @@ class MemoryService:
             await self.object(UUID(result["synthesis_job_id"]), "write")
         for job_id in result.get("synthesis_job_ids", []):
             await self.object(UUID(job_id), "write")
+        if result.get("embedding_job_id") is not None:
+            await self.object(UUID(result["embedding_job_id"]), "write")
         if "deletion_id" in result:
             for scope in result["scope_ids"]:
                 await self.scope(UUID(scope), "delete")
@@ -221,10 +226,41 @@ class MemoryService:
             )
         return result
 
-    async def observe(self, data: Observe, key: str) -> dict[str, Any]:
+    async def validate_capture(self, data: Observe) -> None:
         await self.scope(data.scope_id, "write")
+        row = await (
+            await self.conn.execute(
+                f"SELECT {POLICY_COLUMNS} FROM memory.scope_capture_policy "
+                "WHERE tenant_id=%s AND scope_id=%s",
+                (self.tenant, data.scope_id),
+            )
+        ).fetchone()
+        try:
+            policy = stored_policy(row)
+        except ValidationError:
+            raise MemoryError("capture_policy_invalid", 503) from None
+        try:
+            permitted = policy.permits(data)
+        except UnicodeError:
+            raise MemoryError("invalid_request", 422) from None
+        if not permitted:
+            raise MemoryError("capture_policy_denied", 403)
+
+    async def observe(self, data: Observe, key: str) -> dict[str, Any]:
+        await self.validate_capture(data)
         key_hash, payload_hash, previous = await self.replay("observe", key, data.model_dump_json())
         if previous is not None:
+            if data.auto_extract or data.auto_embed:
+                from pg_agmemory.processing import Processing
+
+                processing = Processing(self)
+                for enabled, kind in ((data.auto_extract, "extract"), (data.auto_embed, "embed")):
+                    if enabled:
+                        policy, _ = await processing.policy(data.scope_id, kind)
+                        await processing.source(
+                            data.scope_id, MemoryReference(memory_id=UUID(previous["memory_id"])),
+                            policy,
+                        )
             return previous
         event_hash = await self.digest(
             json.dumps([data.source_namespace, data.source_event_id], ensure_ascii=False)
@@ -245,8 +281,8 @@ class MemoryService:
             object_id = await self.new_object(data.scope_id, "episode")
             await self.conn.execute(
                 """INSERT INTO memory.episode
-                   (tenant_id, id, scope_id, occurred_at, content, consent_reference)
-                   VALUES (%s, %s, %s, %s, %s, %s)""",
+                   (tenant_id,id,scope_id,occurred_at,content,consent_reference,source_namespace)
+                   VALUES (%s, %s, %s, %s, %s, %s,%s)""",
                 (
                     self.tenant,
                     object_id,
@@ -254,6 +290,7 @@ class MemoryService:
                     data.occurred_at,
                     data.content,
                     data.consent_reference,
+                    data.source_namespace,
                 ),
             )
             await self.conn.execute(
@@ -270,6 +307,24 @@ class MemoryService:
             )
             await self.audit("observe", object_id)
         result = {"memory_id": str(object_id), "revision": 1, "synthesis_job_id": None}
+        if data.auto_extract or data.auto_embed:
+            from pg_agmemory.models import ProcessMemory
+            from pg_agmemory.processing import Processing
+
+            for enabled, kind, field in (
+                (data.auto_extract, "extract", "synthesis_job_id"),
+                (data.auto_embed, "embed", "embedding_job_id"),
+            ):
+                if enabled:
+                    job = await Processing(self).enqueue(
+                        ProcessMemory.model_validate({
+                            "scope_id": data.scope_id,
+                            "source": {"memory_id": object_id, "revision": 1},
+                            "kind": kind,
+                        }),
+                        "observe-processing-v1:" + key_hash + ":" + kind,
+                    )
+                    result[field] = job["job_id"]
         await self.save_result("observe", key_hash, payload_hash, result)
         return result
 
@@ -318,7 +373,7 @@ class MemoryService:
         await self.save_result("remember", key_hash, payload_hash, result)
         return result
 
-    async def publish_assertion(self, data: Remember) -> dict[str, Any]:
+    async def publish_assertion(self, data: Remember | InferredMemory) -> dict[str, Any]:
         await self.scope(data.scope_id, "write")
         await self.validate_evidence(data.scope_id, data.evidence)
         object_id = await self.new_object(data.scope_id, "assertion")
@@ -328,7 +383,8 @@ class MemoryService:
             (self.tenant, object_id, data.scope_id, data.subject, data.predicate),
         )
         await self.insert_revision(object_id, data.scope_id, 1, data)
-        result = {"memory_id": str(object_id), "revision": 1, "epistemic_status": "reported"}
+        result = {"memory_id": str(object_id), "revision": 1,
+                  "epistemic_status": "reported" if data.explicit_intent else "inferred"}
         await self.audit("remember", object_id)
         return result
 
@@ -347,13 +403,14 @@ class MemoryService:
                 raise MemoryError("invalid_evidence", 422)
 
     async def insert_revision(
-        self, object_id: UUID, scope_id: UUID, revision: int, data: Remember | ReviseAssertion
+        self, object_id: UUID, scope_id: UUID, revision: int,
+        data: Remember | ReviseAssertion | InferredMemory,
     ) -> None:
         await self.conn.execute(
             """INSERT INTO memory.assertion_revision
                (tenant_id, assertion_id, scope_id, revision, value,
-                valid_time, explicit_intent, correction_reason)
-               VALUES (%s, %s, %s, %s, %s, tstzrange(%s, %s, '[)'), true, %s)""",
+                valid_time, explicit_intent, correction_reason,epistemic_status)
+               VALUES (%s, %s, %s, %s, %s, tstzrange(%s, %s, '[)'), %s, %s,%s)""",
             (
                 self.tenant,
                 object_id,
@@ -362,7 +419,9 @@ class MemoryService:
                 data.value,
                 data.valid_from,
                 data.valid_to,
+                data.explicit_intent,
                 data.reason if isinstance(data, ReviseAssertion) else None,
+                "reported" if data.explicit_intent else "inferred",
             ),
         )
         for evidence in data.evidence:
@@ -435,20 +494,22 @@ class MemoryService:
         if clock is None:
             raise MemoryError("database_error", 503)
         # Scope IDs only narrow access; invisible scopes never contribute candidates.
+        # Unique-key vector lookups avoid cross scans when RLS estimates sparse candidates.
         candidates = """WITH candidates AS MATERIALIZED (
                     SELECT o.id, o.kind, o.created_at, 1 AS revision, e.content, e.occurred_at,
                            NULL::timestamptz AS valid_from, NULL::timestamptz AS valid_to,
                            NULL::uuid AS source_entity, NULL::uuid AS target_entity,
+                           'reported'::text AS epistemic_status,
                            CASE WHEN %(profile)s = 'simple-v1' THEN e.search_text
-                                ELSE lex.search_text END AS search_text, vec.embedding
+                                ELSE lex.search_text END AS search_text,
+                            (SELECT vec.embedding FROM memory.episode_embedding vec
+                             WHERE vec.tenant_id=e.tenant_id AND vec.episode_id=e.id
+                               AND vec.model_name=%(model_name)s
+                               AND vec.model_revision=%(model_revision)s) AS embedding
                     FROM memory.object o JOIN memory.episode e USING (tenant_id, id)
                     LEFT JOIN memory.episode_lexical lex
                       ON lex.tenant_id = e.tenant_id AND lex.episode_id = e.id
                      AND lex.profile = %(profile)s
-                    LEFT JOIN memory.episode_embedding vec
-                      ON vec.tenant_id = e.tenant_id AND vec.episode_id = e.id
-                     AND vec.model_name = %(model_name)s
-                     AND vec.model_revision = %(model_revision)s
                     WHERE o.tenant_id = %(tenant)s AND o.scope_id = ANY(%(scopes)s)
                       AND (%(kind)s::text IS NULL OR %(kind)s = 'episode')
                       AND %(subject)s::text IS NULL AND %(predicate)s::text IS NULL
@@ -458,20 +519,19 @@ class MemoryService:
                     SELECT o.id, o.kind, lower(r.system_time), r.revision,
                            a.subject || ' / ' || a.predicate || ': ' || r.value, NULL,
                            lower(r.valid_time), upper(r.valid_time),
-                           link.source_id, endpoint.target_id,
+                           link.source_id, endpoint.target_id,r.epistemic_status,
                            CASE WHEN %(profile)s = 'simple-v1'
                                 THEN a.search_text || r.search_text ELSE lex.search_text END,
-                           vec.embedding
+                           (SELECT vec.embedding FROM memory.assertion_embedding vec
+                            WHERE vec.tenant_id=r.tenant_id AND vec.assertion_id=r.assertion_id
+                              AND vec.revision=r.revision AND vec.model_name=%(model_name)s
+                              AND vec.model_revision=%(model_revision)s)
                     FROM memory.object o JOIN memory.assertion a USING (tenant_id, id)
                     JOIN memory.assertion_revision r
                       ON r.tenant_id = a.tenant_id AND r.assertion_id = a.id
                     LEFT JOIN memory.assertion_lexical lex
                       ON lex.tenant_id = r.tenant_id AND lex.assertion_id = r.assertion_id
                      AND lex.revision = r.revision AND lex.profile = %(profile)s
-                    LEFT JOIN memory.assertion_embedding vec
-                      ON vec.tenant_id = r.tenant_id AND vec.assertion_id = r.assertion_id
-                     AND vec.revision = r.revision AND vec.model_name = %(model_name)s
-                     AND vec.model_revision = %(model_revision)s
                     LEFT JOIN memory.relation link
                       ON link.tenant_id = a.tenant_id AND link.id = a.id
                     LEFT JOIN memory.relation_revision endpoint ON endpoint.tenant_id = r.tenant_id
@@ -511,7 +571,7 @@ class MemoryService:
                        AND NOT (id = ANY(%(required_ids)s::uuid[]))
                      ORDER BY rank DESC NULLS LAST, created_at DESC, id LIMIT %(limit)s"""
         if data.vector_query is not None:
-            ranking = """, lexical AS (
+            ranking = """WITH lexical AS (
                          SELECT id,revision,row_number() OVER (
                              ORDER BY ts_rank_cd(search_text,plainto_tsquery('simple',%(query)s))
                                       DESC,created_at DESC,id) AS lexical_rank
@@ -550,29 +610,40 @@ class MemoryService:
             required = [
                 by_reference[(ref.memory_id, ref.revision)] for ref in data.required_memory_refs
             ]
-        ranked = await (await self.conn.execute(candidates + ranking, parameters)).fetchall()
-        rows = required + ranked
         lexical_incomplete = vector_incomplete = False
         if data.search_profile == JAPANESE_PROFILE or data.vector_query is not None:
-            coverage = await (
+            ordering = (
+                "ranked.fusion_score DESC,ranked.id"
+                if data.vector_query is not None
+                else "ranked.rank DESC NULLS LAST,ranked.created_at DESC,ranked.id"
+            )
+            combined = await (
                 await self.conn.execute(
-                    candidates
-                    + """SELECT EXISTS(SELECT 1 FROM candidates WHERE search_text IS NULL)
+                    candidates + ", ranked AS MATERIALIZED (" + ranking + """)
+                         SELECT ranked.*,coverage.lexical_incomplete,coverage.vector_incomplete
+                         FROM (SELECT EXISTS(SELECT 1 FROM candidates WHERE search_text IS NULL)
                          AS lexical_incomplete,
                          EXISTS(SELECT 1 FROM candidates WHERE embedding IS NULL)
-                         AS vector_incomplete""",
+                         AS vector_incomplete) coverage
+                         LEFT JOIN ranked ON true ORDER BY """ + ordering,
                     parameters,
                 )
-            ).fetchone()
+            ).fetchall()
+            if not combined:
+                raise MemoryError("database_error", 503)
+            coverage = combined[0]
+            ranked = [row for row in combined if row["id"] is not None]
             lexical_incomplete = bool(
                 data.retrieval_mode != "vector"
                 and data.search_profile == JAPANESE_PROFILE
-                and coverage
                 and coverage["lexical_incomplete"]
             )
             vector_incomplete = bool(
-                data.vector_query is not None and coverage and coverage["vector_incomplete"]
+                data.vector_query is not None and coverage["vector_incomplete"]
             )
+        else:
+            ranked = await (await self.conn.execute(candidates + ranking, parameters)).fetchall()
+        rows = required + ranked
         incomplete = lexical_incomplete or vector_incomplete
         items = []
         for row in rows[: data.max_items]:
@@ -594,6 +665,7 @@ class MemoryService:
                     occurred_at=row["occurred_at"],
                     valid_from=row["valid_from"],
                     valid_to=row["valid_to"],
+                    epistemic_status=row["epistemic_status"],
                     source=[source["parent_id"] for source in sources],
                     relation=RelationEndpoints(
                         source_entity=row["source_entity"], target_entity=row["target_entity"]
@@ -619,8 +691,11 @@ class MemoryService:
         epoch = await self.epochs()
         pending = await (
             await self.conn.execute(
-                """SELECT EXISTS(SELECT 1 FROM memory_ops.job WHERE tenant_id = %s
-                   AND scope_id = ANY(%s) AND state IN ('pending','running')) AS pending""",
+                """SELECT count(*)>0 AS pending,
+                          COALESCE(bool_or(kind='extract'),false) AS synthesis_pending,
+                          COALESCE(bool_or(kind='embed'),false) AS projection_pending
+                   FROM memory_ops.job WHERE tenant_id=%s AND scope_id=ANY(%s)
+                     AND state IN ('pending','running')""",
                 (self.tenant, data.scope_ids),
             )
         ).fetchone()
@@ -634,7 +709,8 @@ class MemoryService:
             else None,
             "coverage": {
                 "retrieval_complete": not incomplete,
-                "synthesis_pending": False,
+                "synthesis_pending": bool(pending and pending["synthesis_pending"]),
+                "projection_pending": bool(pending and pending["projection_pending"]),
                 "jobs_pending": bool(pending and pending["pending"]),
                 "lexical_incomplete": lexical_incomplete,
                 "vector_incomplete": vector_incomplete,
@@ -667,7 +743,8 @@ class MemoryService:
                 """SELECT a.subject, a.predicate, a.is_relation, r.value,
                           lower(r.valid_time) AS valid_from,
                           upper(r.valid_time) AS valid_to, lower(r.system_time) AS recorded_at,
-                          upper(r.system_time) AS known_until, r.correction_reason
+                          upper(r.system_time) AS known_until, r.correction_reason,
+                          r.epistemic_status
                    FROM memory.assertion a JOIN memory.assertion_revision r
                      ON r.tenant_id = a.tenant_id AND r.assertion_id = a.id
                    WHERE a.tenant_id = %s AND a.id = %s AND r.revision = %s""",
@@ -699,15 +776,28 @@ class MemoryService:
                 (self.tenant, data.memory_id, data.revision),
             )
         ).fetchall()
+        if not evidence:
+            raise MemoryError("assertion_invalidated", 409)
+        derivation = await (
+            await self.conn.execute(
+                """SELECT metadata FROM memory.assertion_derivation
+                   WHERE tenant_id=%s AND assertion_id=%s AND revision=%s""",
+                (self.tenant, data.memory_id, data.revision),
+            )
+        ).fetchone()
+        status = row.pop("epistemic_status")
+        if status == "inferred" and derivation is None:
+            raise MemoryError("assertion_invalidated", 409)
         return {
             "memory_id": data.memory_id,
             "revision": data.revision,
             "type": "assertion",
             "assertion": row,
             "evidence": evidence,
-            "epistemic_status": "reported",
+            "epistemic_status": status,
             "confidence": {"score": None, "method": "uncalibrated"},
             "relation": relation,
+            "derivation": derivation["metadata"] if derivation else None,
         }
 
     async def assertion_history(self, data: AssertionHistory) -> dict[str, Any]:
@@ -792,6 +882,25 @@ class MemoryService:
                     SELECT source_id, job_id FROM memory_ops.job_input
                     WHERE tenant_id = %(tenant)s
                     UNION
+                    SELECT job_id,assertion_id FROM memory.assertion_derivation
+                    WHERE tenant_id=%(tenant)s
+                    UNION
+                    SELECT assertion_id,job_id FROM memory_ops.extraction_candidate
+                    WHERE tenant_id=%(tenant)s AND assertion_id IS NOT NULL
+                    UNION
+                    SELECT adopted_assertion_id,job_id FROM memory_ops.extraction_candidate
+                    WHERE tenant_id=%(tenant)s AND adopted_assertion_id IS NOT NULL
+                    UNION
+                    SELECT job_id,checkpoint_id FROM memory.working_snapshot
+                    WHERE tenant_id=%(tenant)s
+                    UNION
+                    SELECT checkpoint_id,job_id FROM memory.working_snapshot
+                    WHERE tenant_id=%(tenant)s
+                    UNION
+                    SELECT w.source_id,c.id FROM memory.working_event w
+                    JOIN memory.checkpoint c USING (tenant_id,scope_id,run_id)
+                    WHERE w.tenant_id=%(tenant)s
+                    UNION
                     SELECT result_id, id FROM memory_ops.job
                     WHERE tenant_id = %(tenant)s AND result_id IS NOT NULL
                     UNION
@@ -832,6 +941,31 @@ class MemoryService:
         if data.mode == "preview":
             return {"mode": "preview", "object_count": len(targets), "changed": False}
         if data.mode == "purge":
+            await self.conn.execute(
+                """UPDATE memory.checkpoint_run r SET effects_invalidated=true
+                   WHERE r.tenant_id=%s AND NOT r.effects_invalidated AND EXISTS (
+                       SELECT 1 FROM memory.working_event w WHERE w.tenant_id=r.tenant_id
+                       AND w.scope_id=r.scope_id AND w.run_id=r.run_id AND w.source_id=ANY(%s)
+                   )""", (self.tenant, targets),
+            )
+            await self.conn.execute(
+                """DELETE FROM memory.working_event w USING memory.checkpoint_run r
+                   WHERE w.tenant_id=r.tenant_id AND w.scope_id=r.scope_id AND w.run_id=r.run_id
+                   AND r.tenant_id=%s AND r.effects_invalidated""", (self.tenant,),
+            )
+            await self.conn.execute(
+                "DELETE FROM memory.working_snapshot WHERE tenant_id=%s AND checkpoint_id=ANY(%s)",
+                (self.tenant, targets),
+            )
+            await self.conn.execute(
+                """DELETE FROM memory.assertion_derivation
+                   WHERE tenant_id=%s AND assertion_id=ANY(%s)""",
+                (self.tenant, targets),
+            )
+            await self.conn.execute(
+                "DELETE FROM memory_ops.extraction_candidate WHERE tenant_id=%s AND job_id=ANY(%s)",
+                (self.tenant, targets),
+            )
             await self.conn.execute(
                 "DELETE FROM memory_ops.job_input WHERE tenant_id = %s AND job_id = ANY(%s)",
                 (self.tenant, targets),
@@ -912,12 +1046,6 @@ class MemoryService:
                 "DELETE FROM memory.episode WHERE tenant_id = %s AND id = ANY(%s)",
                 (self.tenant, targets),
             )
-        await self.conn.execute(
-            """INSERT INTO memory_ops.object_tombstone(tenant_id, object_id, scope_id)
-               SELECT tenant_id, id, scope_id FROM memory.object
-               WHERE tenant_id = %s AND id = ANY(%s)""",
-            (self.tenant, targets),
-        )
         epoch = await (
             await self.conn.execute(
                 """UPDATE memory.tenant SET deletion_epoch = deletion_epoch + 1
@@ -942,6 +1070,20 @@ class MemoryService:
                 len(targets),
                 epoch["deletion_epoch"],
             ),
+        )
+        await self.conn.execute(
+            """INSERT INTO memory_ops.deletion_target
+               (tenant_id,deletion_id,object_id,scope_id,ordinal)
+               SELECT tenant_id,%s,id,scope_id,row_number() OVER (ORDER BY id)
+               FROM memory.object
+               WHERE tenant_id=%s AND id=ANY(%s)""",
+            (receipt, self.tenant, targets),
+        )
+        await self.conn.execute(
+            """INSERT INTO memory_ops.object_tombstone(tenant_id, object_id, scope_id)
+               SELECT tenant_id, id, scope_id FROM memory.object
+               WHERE tenant_id = %s AND id = ANY(%s)""",
+            (self.tenant, targets),
         )
         result = {
             "deletion_id": str(receipt),
